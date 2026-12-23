@@ -2,7 +2,11 @@
 
 Builds playlists that land on an exact time, section by section. Pick a playlist for each part of class and a length. It chooses whole songs so class ends within 5 seconds of the target and each section ends on a song change, within 30 seconds of plan and usually closer.
 
-## Run it
+## Use it
+
+Open https://christopherryanlynn-design.github.io/playlist-builder/ on any phone or computer. Every push to `main` republishes it. Spotify only lets in people added under User Management in the app's Spotify dashboard.
+
+## Run it on your own computer
 
 Needs Python 3. Nothing to install.
 
