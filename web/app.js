@@ -88,6 +88,7 @@ function show(view) {
 
 // ---- Setup form ----
 
+const fadeSeconds = () => Number(document.querySelector('input[name=fade]:checked').value);
 const classMinutes = () => {
   const picked = document.querySelector('input[name=length]:checked').value;
   return Number(picked === 'custom' ? $('custom').value : picked);
@@ -158,14 +159,15 @@ async function build() {
   }
   state.locked.clear();
   state.removed.clear();
-  setResult(fitClass(setup), setup);
+  const fadeMs = fadeSeconds() * 1000;
+  setResult(fitClass(setup, { fadeMs }), setup, fadeMs);
   $('name').value = `${classMinutes()} min class, ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
   $('result').hidden = false;
   $('result-title').focus();
 }
 
-function setResult(fit, setup = state.result.setup) {
-  state.result = { ...fit, setup };
+function setResult(fit, setup = state.result.setup, fadeMs = state.result.fadeMs) {
+  state.result = { ...fit, setup, fadeMs };
   state.unsaved = null;
   $('saved').textContent = '';
   renderResult();
@@ -173,21 +175,21 @@ function setResult(fit, setup = state.result.setup) {
 
 /** Picks new songs around the ones `keep(track, sectionIndex)` says to leave in place. */
 function fitAround(keep, options) {
-  const { plan, setup } = state.result;
+  const { plan, setup, fadeMs } = state.result;
   return fitClass(setup.map((s, i) => ({
     ...s,
     locked: plan[i].map((track, index) => ({ track, index })).filter((l) => keep(l.track, i)),
-  })), { exclude: state.removed, ...options });
+  })), { fadeMs, exclude: state.removed, ...options });
 }
 const isLocked = (track) => state.locked.has(track.uri);
 
 function swap(sectionIndex, trackIndex) {
-  const { plan, setup } = state.result;
+  const { plan, setup, fadeMs } = state.result;
   const old = plan[sectionIndex][trackIndex];
   state.removed.add(old.uri);
   state.locked.delete(old.uri);
   const one = swapOne(plan, sectionIndex, trackIndex, setup[sectionIndex].pool, setup.map((s) => s.targetMs),
-    { exclude: state.removed });
+    { fadeMs, exclude: state.removed });
   // Change as little as possible: one song, then this section, then the whole class.
   const section = one ? null : fitAround((t, i) => i !== sectionIndex || isLocked(t), { budgetMs: 300 });
   if (one) {
@@ -203,7 +205,7 @@ function swap(sectionIndex, trackIndex) {
 }
 
 function renderResult() {
-  const { plan, setup, ends, ok, totalMs, offMs } = state.result;
+  const { plan, setup, fadeMs, ends, ok, totalMs, offMs } = state.result;
   $('result-title').textContent = `${clock(totalMs)}, ${offBy(offMs)}`;
   $('result-title').classList.toggle('off', Math.abs(offMs) > CLASS_TOLERANCE_MS);
   $('result-note').textContent = ok
@@ -216,7 +218,7 @@ function renderResult() {
     const off = Math.abs(ends[i].offMs) > SECTION_TOLERANCE_MS || !tracks.length;
     const rows = tracks.map((track, j) => {
       const start = at;
-      at += track.durationMs;
+      at += track.durationMs - fadeMs;
       bars.push(el('span', { className: j ? '' : 'first', style: { '--c': color(i), 'flex-grow': track.durationMs, 'flex-basis': 0 } }));
       const locked = state.locked.has(track.uri);
       const name = track.url?.startsWith('https://open.spotify.com/')
@@ -246,11 +248,12 @@ function renderResult() {
 }
 
 async function save() {
-  const { plan, setup, totalMs } = state.result;
+  const { plan, setup, fadeMs, totalMs } = state.result;
+  const fade = fadeMs ? `${fadeMs / 1000} second crossfade` : 'no crossfade';
   const uris = plan.flat().map((t) => t.uri);
   // If songs failed to save last time, finish that playlist instead of making a second one.
   state.unsaved ??= {
-    playlist: await spotify.createPlaylist($('name').value.trim(), `${clock(totalMs)}: ${setup.map((s) => s.name).join(', ')}`),
+    playlist: await spotify.createPlaylist($('name').value.trim(), `${clock(totalMs)}: ${setup.map((s) => s.name).join(', ')}. Timed for ${fade}.`),
     done: 0,
   };
   const pending = state.unsaved;
@@ -262,7 +265,9 @@ async function save() {
   const link = pending.playlist.external_urls?.spotify;
   $('saved').replaceChildren('Saved. ',
     link?.startsWith('https://open.spotify.com/') ? el('a', { href: link, target: '_blank', rel: 'noopener', textContent: `Open ${pending.playlist.name}` }) : '',
-    ' Before class, turn off crossfade and shuffle in Spotify, or the timing will shift.');
+    fadeMs
+      ? ` Before class, set crossfade to ${fadeMs / 1000} seconds in Spotify's settings and turn off Automix and shuffle, or the timing will shift.`
+      : ' Before class, turn off crossfade, Automix and shuffle in Spotify, or the timing will shift.');
 }
 
 // ---- Wiring ----
@@ -296,6 +301,7 @@ $('lengths').onchange = (e) => {
   if (e.target.name === 'length') $('custom-wrap').hidden = e.target.value !== 'custom';
   rescale();
 };
+$('fades').onchange = () => localStorage.setItem('pb.fade', fadeSeconds());
 $('add-section').onclick = () => {
   state.sections.push({ name: '', minutes: 5, playlist: '' });
   remember();
@@ -310,6 +316,8 @@ $('save').onsubmit = (e) => {
 };
 
 async function start() {
+  const fade = document.querySelector(`input[name=fade][value="${Number(localStorage.getItem('pb.fade'))}"]`);
+  if (fade) fade.checked = true;
   if (location.hostname === 'localhost') return location.replace('http://127.0.0.1:8888/');
   try {
     await spotify.completeSignIn();

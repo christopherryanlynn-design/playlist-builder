@@ -67,6 +67,27 @@ const tests = {
       assert(r.plan.flat().filter((t) => t === track).length === 1, 'locked song repeated');
     }
   },
+  'with crossfade, a second-by-second playback ends on time'() {
+    for (const fadeMs of [3000, 5000, 8000]) {
+      for (let seed = 1; seed <= 15; seed++) {
+        const rng = seeded(seed);
+        const sections = classOf([8, 32, 5], 30, rng);
+        const r = fitClass(sections, { rng, fadeMs, polishMs: 20 });
+        // Work the clock out independently: each song starts one fade before the last one ends.
+        let end = fadeMs;
+        const starts = r.plan.map((tracks) => tracks.map((t) => {
+          const start = end - fadeMs;
+          end = start + t.durationMs;
+          return start;
+        }));
+        const about = `fade ${fadeMs}, seed ${seed}`;
+        assert(r.ok && end === r.totalMs && Math.abs(end - 45 * MIN) <= 5000, `${about}: ends ${end}`);
+        assert(Math.abs(starts[1][0] - 8 * MIN) <= 30_000 && Math.abs(starts[2][0] - 40 * MIN) <= 30_000, `${about}: ${starts}`);
+        const swapped = swapOne(r.plan, 1, 0, sections[1].pool, sections.map((s) => s.targetMs), { fadeMs, rng });
+        assert(!swapped || Math.abs(swapped.offMs) <= 5000, `${about}: swap`);
+      }
+    }
+  },
   'builds vary, so class does not open with the same songs every time'() {
     const openings = new Set();
     for (let seed = 1; seed <= 12; seed++) {

@@ -44,6 +44,8 @@ input[type=number] { width: 5.2em; }
 #sum.bad, #message.bad, .off { color: var(--warn); font-weight: 600; }
 #message { background: var(--card); border-radius: 8px; padding: 12px 14px; }
 
+.hint { margin: 8px 0 0; color: var(--soft); }
+
 #timeline { display: flex; gap: 2px; height: 30px; margin: 14px 0 18px; }
 #timeline span { background: var(--c); min-width: 2px; }
 #timeline span.first:not(:first-child) { margin-left: 5px; }

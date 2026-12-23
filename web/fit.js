@@ -19,7 +19,11 @@ export function shuffle(list, rng = Math.random) {
   return out;
 }
 
-const sum = (tracks) => tracks.reduce((t, s) => t + s.durationMs, 0);
+/**
+ * With crossfade, each song starts `fadeMs` before the one before it ends, so it only moves the
+ * clock on by its length minus the fade. The last song has nothing after it and plays in full.
+ */
+const sum = (tracks, fadeMs) => tracks.reduce((t, s) => t + s.durationMs - fadeMs, 0);
 
 /**
  * Chooses songs from `pool` totalling as close as possible to `needMs`.
@@ -66,12 +70,13 @@ export function pickSubset(pool, needMs, slackMs, rng, allowEmpty) {
   return picked;
 }
 
-/** How far each section end, and the class end, is from where it should be. */
-export function measure(plan, targetsMs) {
+/** How far each section change (when its next song starts), and the class end, is from plan. */
+export function measure(plan, targetsMs, fadeMs = 0) {
   let actual = 0;
   let planned = 0;
   const ends = plan.map((tracks, i) => {
-    actual += sum(tracks);
+    actual += sum(tracks, fadeMs);
+    if (i === plan.length - 1) actual += fadeMs;
     planned += targetsMs[i];
     return { actualMs: actual, plannedMs: planned, offMs: actual - planned };
   });
@@ -90,7 +95,7 @@ export function measure(plan, targetsMs) {
  * Returns { plan: [[track]], ...measure() }. When `ok` is false, it is the nearest fit found.
  * Settles for the first fit whose section changes are close; otherwise spends `polishMs` improving.
  */
-export function fitClass(sections, { exclude = new Set(), rng = Math.random, budgetMs = 1500, polishMs = 150 } = {}) {
+export function fitClass(sections, { fadeMs = 0, exclude = new Set(), rng = Math.random, budgetMs = 1500, polishMs = 150 } = {}) {
   const targets = sections.map((s) => s.targetMs);
   const lockedUris = sections.flatMap((s) => (s.locked ?? []).map((l) => l.track.uri));
   const started = performance.now();
@@ -102,19 +107,21 @@ export function fitClass(sections, { exclude = new Set(), rng = Math.random, bud
     let actual = 0;
     let planned = 0;
     const plan = sections.map((section, i) => {
+      const isLast = i === sections.length - 1;
       planned += section.targetMs;
       const locked = [...(section.locked ?? [])].sort((a, b) => a.index - b.index);
-      const pool = shuffle(section.pool.filter((t) => !used.has(t.uri)), rng).slice(0, MAX_POOL);
+      const pool = shuffle(section.pool.filter((t) => !used.has(t.uri) && t.durationMs > 3 * fadeMs), rng)
+        .slice(0, MAX_POOL).map((track) => ({ track, durationMs: track.durationMs - fadeMs }));
       // Aim at the running clock, not the section length, so small misses never add up.
-      const need = planned - actual - sum(locked.map((l) => l.track));
-      const slack = i === sections.length - 1 ? 0 : rng() * SECTION_TOLERANCE_MS;
-      const tracks = shuffle(pickSubset(pool, need, slack, rng, locked.length > 0), rng);
+      const need = planned - actual - sum(locked.map((l) => l.track), fadeMs) - (isLast ? fadeMs : 0);
+      const slack = isLast ? 0 : rng() * SECTION_TOLERANCE_MS;
+      const tracks = shuffle(pickSubset(pool, need, slack, rng, locked.length > 0), rng).map((p) => p.track);
       for (const l of locked) tracks.splice(Math.min(l.index, tracks.length), 0, l.track);
       tracks.forEach((t) => used.add(t.uri));
-      actual += sum(tracks);
+      actual += sum(tracks, fadeMs);
       return tracks;
     });
-    const result = { plan, ...measure(plan, targets) };
+    const result = { plan, ...measure(plan, targets, fadeMs) };
     result.score =
       Math.max(0, Math.abs(result.offMs) - CLASS_TOLERANCE_MS) * 1000 +
       result.ends.reduce((t, e) => t + Math.max(0, Math.abs(e.offMs) - SECTION_CLOSE_MS), 0) +
@@ -126,13 +133,13 @@ export function fitClass(sections, { exclude = new Set(), rng = Math.random, bud
 }
 
 /** Replaces one song and leaves the rest alone. Null when no single song keeps the timing. */
-export function swapOne(plan, sectionIndex, trackIndex, pool, targetsMs, { exclude = new Set(), rng = Math.random } = {}) {
+export function swapOne(plan, sectionIndex, trackIndex, pool, targetsMs, { fadeMs = 0, exclude = new Set(), rng = Math.random } = {}) {
   const inUse = new Set(plan.flat().map((t) => t.uri));
   for (const track of shuffle(pool, rng)) {
-    if (inUse.has(track.uri) || exclude.has(track.uri)) continue;
+    if (inUse.has(track.uri) || exclude.has(track.uri) || track.durationMs <= 3 * fadeMs) continue;
     const next = plan.map((tracks, i) =>
       i === sectionIndex ? tracks.map((t, j) => (j === trackIndex ? track : t)) : tracks);
-    const measured = measure(next, targetsMs);
+    const measured = measure(next, targetsMs, fadeMs);
     if (measured.ok) return { plan: next, ...measured };
   }
   return null;
