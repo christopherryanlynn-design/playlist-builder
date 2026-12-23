@@ -1,3 +1,33 @@
 # Playlist Builder
 
-Builds playlists that land on an exact time, section by section.
+Builds playlists that land on an exact time, section by section. Pick a playlist for each part of class and a length. It chooses whole songs so class ends within 5 seconds of the target and each section ends on a song change, within 30 seconds of plan and usually closer.
+
+## Run it
+
+Needs Python 3. Nothing to install.
+
+- **Windows:** double-click `start.cmd`.
+- **Mac:** `python3 serve.py`
+
+It opens at http://127.0.0.1:8888/. That exact address is registered with Spotify, so sign-in won't work on another port or on `localhost`.
+
+## Tests
+
+With the app running, open http://127.0.0.1:8888/tests.html.
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `web/fit.js` | Chooses the songs. Knows nothing about Spotify, so another music service could use it. |
+| `web/spotify.js` | Sign-in (PKCE, no client secret) and playlist calls. |
+| `web/app.js` | The page. |
+| `web/sample.js` | Made-up songs for trying it without an account. |
+| `serve.py` | Local web server, reachable only from this computer. |
+
+## Know before you use it
+
+- Spotify's [developer policy](https://developer.spotify.com/policy) says Spotify can't be played publicly from a business and names dance studios. Check what the studio is licensed for before using this in class.
+- The same policy bars apps from mixing or overlapping songs, so transitions are clean song changes.
+- Turn off crossfade and shuffle in Spotify, or the timing will shift.
+- The Spotify sign-in is kept in the browser's local storage. That is fine for a personal app on your own computer. An app for many users should keep it on a server.

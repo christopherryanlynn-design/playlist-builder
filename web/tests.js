@@ -1,0 +1,152 @@
+import { fitClass, measure, pickSubset, swapOne } from './fit.js';
+import { toTracks } from './spotify.js';
+import { samplePlaylists } from './sample.js';
+
+const MIN = 60_000;
+function seeded(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const songs = (n, rng, prefix) => Array.from({ length: n }, (_, i) => ({
+  uri: `${prefix}${i}`, name: `${prefix}${i}`, artist: 'x', durationMs: Math.round(150_000 + rng() * 150_000),
+}));
+const classOf = (minutes, n, rng) => minutes.map((m, i) => ({ targetMs: m * MIN, pool: songs(n, rng, `s${i}-`) }));
+const assert = (ok, message) => { if (!ok) throw new Error(message); };
+
+const tests = {
+  '45, 60 and custom classes land within 5 seconds, sections within 30, with 20 songs per section'() {
+    let worst = 0;
+    let worstSection = 0;
+    let impossible = 0;
+    let slowest = 0;
+    for (let seed = 1; seed <= 50; seed++) {
+      for (const minutes of [[8, 32, 5], [10, 43, 7], [5, 20, 4], [15, 60, 15]]) {
+        const rng = seeded(seed);
+        const sections = classOf(minutes, 20, rng);
+        // 60 and 90 minute classes need more main-work music than 20 short songs may hold.
+        sections[1].pool = songs(Math.max(20, minutes[1]), rng, 's1-');
+        const t0 = performance.now();
+        const r = fitClass(sections, { rng, polishMs: 40 });
+        slowest = Math.max(slowest, performance.now() - t0);
+        worst = Math.max(worst, Math.abs(r.offMs));
+        worstSection = Math.max(worstSection, ...r.ends.map((e) => Math.abs(e.offMs)));
+        const about = `seed ${seed}, ${minutes}: ends off by ${r.ends.map((e) => e.offMs)}`;
+        assert(Math.abs(r.offMs) <= 5000, about);
+        if (!r.ok) {
+          // Only excusable when no one, two or three songs could have filled the first section.
+          impossible++;
+          const d = sections[0].pool.map((t) => t.durationMs);
+          const sums = d.flatMap((a, i) => [a, ...d.slice(i + 1).flatMap((b, j) => [a + b, ...d.slice(i + j + 2).map((c) => a + b + c)])]);
+          assert(minutes[0] === 5 && sums.every((s) => Math.abs(s - 5 * MIN) > 30_000), about);
+        }
+      }
+    }
+    return `200 classes, worst class end ${(worst / 1000).toFixed(1)}s off, worst section change ${(worstSection / 1000).toFixed(1)}s off, ${impossible} with a section no songs could fill, slowest ${Math.round(slowest)}ms`;
+  },
+  'never repeats a song, even when sections share a playlist'() {
+    for (let seed = 1; seed <= 50; seed++) {
+      const rng = seeded(seed);
+      const pool = songs(40, rng, 'a');
+      const r = fitClass([8, 32, 5].map((m) => ({ targetMs: m * MIN, pool })), { rng, polishMs: 20 });
+      const uris = r.plan.flat().map((t) => t.uri);
+      assert(r.ok && new Set(uris).size === uris.length, `seed ${seed}`);
+    }
+  },
+  'locked songs keep their place and timing still lands'() {
+    for (let seed = 1; seed <= 50; seed++) {
+      const rng = seeded(seed);
+      const sections = classOf([8, 32, 5], 25, rng);
+      const track = sections[1].pool[3];
+      sections[1].locked = [{ index: 2, track }];
+      const r = fitClass(sections, { rng, polishMs: 20 });
+      assert(r.ok && r.plan[1][2] === track, `seed ${seed}`);
+      assert(r.plan.flat().filter((t) => t === track).length === 1, 'locked song repeated');
+    }
+  },
+  'builds vary, so class does not open with the same songs every time'() {
+    const openings = new Set();
+    for (let seed = 1; seed <= 12; seed++) {
+      const r = fitClass([8, 32, 5].map((m, i) => ({ targetMs: m * MIN, pool: samplePlaylists[i].tracks })), { rng: seeded(seed) });
+      openings.add(r.plan[0].map((t) => t.uri).sort().join());
+    }
+    assert(openings.size >= 6, `only ${openings.size} different warm-ups in 12 builds`);
+    return `${openings.size} different warm-ups in 12 builds`;
+  },
+  'removed songs stay out'() {
+    const rng = seeded(3);
+    const sections = classOf([8, 32, 5], 25, rng);
+    const exclude = new Set(sections[1].pool.slice(0, 5).map((t) => t.uri));
+    const r = fitClass(sections, { rng, exclude });
+    assert(r.ok && r.plan.flat().every((t) => !exclude.has(t.uri)), 'removed song came back');
+  },
+  'swap changes one song and keeps the timing'() {
+    let swapped = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const rng = seeded(seed);
+      const sections = classOf([8, 32, 5], 60, rng);
+      const targets = sections.map((s) => s.targetMs);
+      const before = fitClass(sections, { rng, polishMs: 20 });
+      const after = swapOne(before.plan, 1, 0, sections[1].pool, targets, { rng });
+      if (!after) continue;
+      swapped++;
+      const changed = after.plan.flat().filter((t, i) => t !== before.plan.flat()[i]);
+      assert(changed.length === 1 && measure(after.plan, targets).ok, `seed ${seed}`);
+    }
+    assert(swapped > 0, 'no swap was ever possible');
+    return `${swapped} of 30 classes had a one-song swap`;
+  },
+  'says so when it cannot fit, and finishes quickly'() {
+    const rng = seeded(1);
+    const t0 = performance.now();
+    const short = fitClass(classOf([8, 32, 5], 3, rng), { rng, budgetMs: 200 });
+    const empty = fitClass([{ targetMs: MIN, pool: [] }], { rng, budgetMs: 50 });
+    assert(!short.ok && short.offMs < 0 && !empty.ok, 'claimed a fit');
+    assert(performance.now() - t0 < 1500, 'too slow');
+  },
+  'matches an exhaustive search on small pools'() {
+    for (let seed = 1; seed <= 40; seed++) {
+      const rng = seeded(seed);
+      const pool = songs(10, rng, 'b');
+      const need = 12 * MIN;
+      let best = Infinity;
+      for (let mask = 1; mask < 1024; mask++) {
+        const total = pool.reduce((t, s, i) => (mask >> i & 1 ? t + s.durationMs : t), 0);
+        best = Math.min(best, Math.abs(total - need));
+      }
+      const got = Math.abs(pickSubset(pool, need, 0, rng, false).reduce((t, s) => t + s.durationMs, 0) - need);
+      assert(got - best <= 1000, `seed ${seed}: best ${best}, got ${got}`);
+    }
+  },
+  'skips podcasts, local files, unplayable songs and duplicates'() {
+    const item = { type: 'track', uri: 'u1', name: 'A', artists: [{ name: 'B' }, { name: 'C' }], duration_ms: 1000 };
+    const got = toTracks([
+      { item }, { item }, { item: null }, null,
+      { item: { ...item, uri: 'u2', type: 'episode' } },
+      { item: { ...item, uri: 'u3', is_local: true } },
+      { item: { ...item, uri: 'u4', is_playable: false } },
+    ]);
+    assert(got.length === 1 && got[0].artist === 'B, C' && got[0].durationMs === 1000, JSON.stringify(got));
+  },
+  'sample playlists fit the default 45 and 60 minute classes'() {
+    for (const minutes of [[8, 32, 5], [11, 42, 7]]) {
+      const r = fitClass(minutes.map((m, i) => ({ targetMs: m * MIN, pool: samplePlaylists[i].tracks })), { rng: seeded(7) });
+      assert(r.ok, `${minutes}: ${r.offMs}`);
+    }
+  },
+};
+
+const results = Object.entries(tests).map(([name, run]) => {
+  try {
+    return { name, pass: true, note: run() ?? '' };
+  } catch (err) {
+    return { name, pass: false, note: err.message };
+  }
+});
+window.testResults = results;
+document.querySelector('#out').textContent = results
+  .map((r) => `${r.pass ? 'PASS' : 'FAIL'}  ${r.name}${r.note ? `  (${r.note})` : ''}`).join('\n');
+document.title = results.every((r) => r.pass) ? 'All tests pass' : 'Tests failing';

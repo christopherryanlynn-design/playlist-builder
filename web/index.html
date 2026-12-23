@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.spotify.com https://accounts.spotify.com; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+  <title>Playlist Builder</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Playlist Builder</h1>
+    <button id="account" class="quiet" hidden>Sign out</button>
+  </header>
+
+  <p id="message" role="status" hidden></p>
+
+  <main id="welcome" hidden>
+    <h2>Playlists that end when class ends</h2>
+    <p>Pick a playlist for each part of class. You get whole songs that change right when the section does.</p>
+    <div class="row">
+      <button id="signin" class="primary">Sign in with Spotify</button>
+      <button id="sample">Try it with made-up songs</button>
+    </div>
+  </main>
+
+  <main id="builder" hidden>
+    <section aria-labelledby="length-title">
+      <h2 id="length-title">Class length</h2>
+      <div class="row" id="lengths">
+        <label class="choice"><input type="radio" name="length" value="45" checked> 45 min</label>
+        <label class="choice"><input type="radio" name="length" value="60"> 60 min</label>
+        <label class="choice"><input type="radio" name="length" value="custom"> Custom</label>
+        <label id="custom-wrap" hidden><input id="custom" type="number" min="10" max="180" step="1" value="50" aria-label="Custom length in minutes"> min</label>
+      </div>
+    </section>
+
+    <section aria-labelledby="sections-title">
+      <h2 id="sections-title">Sections</h2>
+      <ol id="sections"></ol>
+      <div class="row between">
+        <button id="add-section" class="quiet">Add a section</button>
+        <span id="sum"></span>
+      </div>
+    </section>
+
+    <div class="row">
+      <button id="build" class="primary">Build playlist</button>
+    </div>
+
+    <section id="result" hidden aria-labelledby="result-title">
+      <h2 id="result-title" tabindex="-1"></h2>
+      <p id="result-note"></p>
+      <div id="timeline" aria-hidden="true"></div>
+      <div id="tracks"></div>
+      <div class="row">
+        <button id="again">Shuffle unlocked songs</button>
+      </div>
+      <form id="save" class="row">
+        <label class="grow">Playlist name <input id="name" required maxlength="100"></label>
+        <button class="primary">Save to Spotify</button>
+      </form>
+      <p id="saved" role="status"></p>
+    </section>
+  </main>
+</body>
+</html>
