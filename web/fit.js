@@ -4,7 +4,7 @@
 // Pure functions, no Spotify knowledge: a track is { uri, name, artist, durationMs }.
 
 const BUCKET_MS = 100;
-export const CLASS_TOLERANCE_MS = 5_000;
+export const CLASS_TOLERANCE_MS = 1_000;
 export const SECTION_TOLERANCE_MS = 30_000;
 // Closer than this earns nothing: chasing the last second would pick the same songs every time.
 const SECTION_CLOSE_MS = 15_000;
@@ -98,29 +98,41 @@ export function measure(plan, targetsMs, fadeMs = 0) {
 export function fitClass(sections, { fadeMs = 0, exclude = new Set(), rng = Math.random, budgetMs = 1500, polishMs = 150 } = {}) {
   const targets = sections.map((s) => s.targetMs);
   const lockedUris = sections.flatMap((s) => (s.locked ?? []).map((l) => l.track.uri));
+  const plannedEnds = targets.map((_, i) => targets.slice(0, i + 1).reduce((a, b) => a + b, 0));
+  const classMs = plannedEnds.at(-1);
+  const room = sections.map((s) => s.targetMs - sum((s.locked ?? []).map((l) => l.track), fadeMs));
+  const roomiest = room.indexOf(Math.max(...room));
   const started = performance.now();
   const elapsed = () => performance.now() - started;
   let best = null;
+  let attempts = 0;
 
   do {
     const used = new Set([...exclude, ...lockedUris]);
-    let actual = 0;
-    let planned = 0;
-    const plan = sections.map((section, i) => {
-      const isLast = i === sections.length - 1;
-      planned += section.targetMs;
-      const locked = [...(section.locked ?? [])].sort((a, b) => a.index - b.index);
-      const pool = shuffle(section.pool.filter((t) => !used.has(t.uri) && t.durationMs > 3 * fadeMs), rng)
+    const plan = [];
+    const fill = (i, roomMs, slackMs) => {
+      const locked = [...(sections[i].locked ?? [])].sort((a, b) => a.index - b.index);
+      const pool = shuffle(sections[i].pool.filter((t) => !used.has(t.uri) && t.durationMs > 3 * fadeMs), rng)
         .slice(0, MAX_POOL).map((track) => ({ track, durationMs: track.durationMs - fadeMs }));
-      // Aim at the running clock, not the section length, so small misses never add up.
-      const need = planned - actual - sum(locked.map((l) => l.track), fadeMs) - (isLast ? fadeMs : 0);
-      const slack = isLast ? 0 : rng() * SECTION_TOLERANCE_MS;
-      const tracks = shuffle(pickSubset(pool, need, slack, rng, locked.length > 0), rng).map((p) => p.track);
+      const need = roomMs - sum(locked.map((l) => l.track), fadeMs);
+      const tracks = shuffle(pickSubset(pool, need, slackMs, rng, locked.length > 0), rng).map((p) => p.track);
       for (const l of locked) tracks.splice(Math.min(l.index, tracks.length), 0, l.track);
       tracks.forEach((t) => used.add(t.uri));
-      actual += sum(tracks, fadeMs);
-      return tracks;
-    });
+      plan[i] = tracks;
+      return sum(tracks, fadeMs);
+    };
+    // Any close section will do, for variety. Allow more room only if that keeps failing.
+    const slack = attempts++ < 5 ? SECTION_CLOSE_MS : SECTION_TOLERANCE_MS;
+
+    // Work inwards from both ends of class, then let the roomiest section absorb what is left:
+    // it has the most song combinations, so it can hit the class end almost exactly.
+    // Each step aims at the running clock, not the section length, so small misses never add up.
+    let before = 0;
+    let after = fadeMs; // the last song has nothing to fade into
+    for (let i = 0; i < roomiest; i++) before += fill(i, plannedEnds[i] - before, slack);
+    for (let i = sections.length - 1; i > roomiest; i--) after += fill(i, classMs - plannedEnds[i - 1] - after, slack);
+    fill(roomiest, classMs - before - after, 0);
+
     const result = { plan, ...measure(plan, targets, fadeMs) };
     result.score =
       Math.max(0, Math.abs(result.offMs) - CLASS_TOLERANCE_MS) * 1000 +

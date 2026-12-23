@@ -46,20 +46,21 @@
       </div>
     </section>
 
-    <section aria-labelledby="fade-title">
-      <h2 id="fade-title">Crossfade</h2>
+    <details id="fade-box">
+      <summary id="fade-title">Crossfade: off</summary>
       <div class="row" id="fades">
         <label class="choice"><input type="radio" name="fade" value="0" checked> Off</label>
         <label class="choice"><input type="radio" name="fade" value="3"> 3 sec</label>
         <label class="choice"><input type="radio" name="fade" value="5"> 5 sec</label>
         <label class="choice"><input type="radio" name="fade" value="8"> 8 sec</label>
       </div>
-      <p class="hint">Match this to the crossfade in your Spotify app's settings. The timing counts on it.</p>
-    </section>
+      <p class="hint">Off is the most exact. If you turn it on, set the same length in Spotify.</p>
+    </details>
 
     <div class="row">
       <button id="build" class="primary">Build playlist</button>
     </div>
+    <p id="reminder" class="hint"></p>
 
     <section id="result" hidden aria-labelledby="result-title">
       <h2 id="result-title" tabindex="-1"></h2>

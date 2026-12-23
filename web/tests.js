@@ -18,7 +18,7 @@ const classOf = (minutes, n, rng) => minutes.map((m, i) => ({ targetMs: m * MIN,
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
 
 const tests = {
-  '45, 60 and custom classes land within 5 seconds, sections within 30, with 20 songs per section'() {
+  '45, 60 and custom classes land within 1 second, sections within 30, with 20 songs per section'() {
     let worst = 0;
     let worstSection = 0;
     let impossible = 0;
@@ -30,12 +30,12 @@ const tests = {
         // 60 and 90 minute classes need more main-work music than 20 short songs may hold.
         sections[1].pool = songs(Math.max(20, minutes[1]), rng, 's1-');
         const t0 = performance.now();
-        const r = fitClass(sections, { rng, polishMs: 40 });
+        const r = fitClass(sections, { rng, polishMs: 20, budgetMs: 300 });
         slowest = Math.max(slowest, performance.now() - t0);
         worst = Math.max(worst, Math.abs(r.offMs));
         worstSection = Math.max(worstSection, ...r.ends.map((e) => Math.abs(e.offMs)));
         const about = `seed ${seed}, ${minutes}: ends off by ${r.ends.map((e) => e.offMs)}`;
-        assert(Math.abs(r.offMs) <= 5000, about);
+        assert(Math.abs(r.offMs) <= 1000, about);
         if (!r.ok) {
           // Only excusable when no one, two or three songs could have filled the first section.
           impossible++;
@@ -81,10 +81,10 @@ const tests = {
           return start;
         }));
         const about = `fade ${fadeMs}, seed ${seed}`;
-        assert(r.ok && end === r.totalMs && Math.abs(end - 45 * MIN) <= 5000, `${about}: ends ${end}`);
+        assert(r.ok && end === r.totalMs && Math.abs(end - 45 * MIN) <= 1000, `${about}: ends ${end}`);
         assert(Math.abs(starts[1][0] - 8 * MIN) <= 30_000 && Math.abs(starts[2][0] - 40 * MIN) <= 30_000, `${about}: ${starts}`);
         const swapped = swapOne(r.plan, 1, 0, sections[1].pool, sections.map((s) => s.targetMs), { fadeMs, rng });
-        assert(!swapped || Math.abs(swapped.offMs) <= 5000, `${about}: swap`);
+        assert(!swapped || Math.abs(swapped.offMs) <= 1000, `${about}: swap`);
       }
     }
   },

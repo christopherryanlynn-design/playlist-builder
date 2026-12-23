@@ -89,6 +89,14 @@ function show(view) {
 // ---- Setup form ----
 
 const fadeSeconds = () => Number(document.querySelector('input[name=fade]:checked').value);
+/** Mix and Automix cut a different amount from every song, so no timing survives them. */
+function renderFade() {
+  const seconds = fadeSeconds();
+  $('fade-title').textContent = seconds ? `Crossfade: ${seconds} seconds` : 'Crossfade: off';
+  $('reminder').textContent = seconds
+    ? `In Spotify, set crossfade to ${seconds} seconds and keep Mix, Automix and shuffle off, or class won't end on time.`
+    : "In Spotify, keep crossfade, Mix, Automix and shuffle off, or class will end early.";
+}
 const classMinutes = () => {
   const picked = document.querySelector('input[name=length]:checked').value;
   return Number(picked === 'custom' ? $('custom').value : picked);
@@ -266,8 +274,8 @@ async function save() {
   $('saved').replaceChildren('Saved. ',
     link?.startsWith('https://open.spotify.com/') ? el('a', { href: link, target: '_blank', rel: 'noopener', textContent: `Open ${pending.playlist.name}` }) : '',
     fadeMs
-      ? ` Before class, set crossfade to ${fadeMs / 1000} seconds in Spotify's settings and turn off Automix and shuffle, or the timing will shift.`
-      : ' Before class, turn off crossfade, Automix and shuffle in Spotify, or the timing will shift.');
+      ? ` Before class, set crossfade to ${fadeMs / 1000} seconds in Spotify's settings and turn off Mix, Automix and shuffle, or the timing will shift.`
+      : ' Before class, turn off crossfade, Mix, Automix and shuffle in Spotify, or the timing will shift.');
 }
 
 // ---- Wiring ----
@@ -301,7 +309,10 @@ $('lengths').onchange = (e) => {
   if (e.target.name === 'length') $('custom-wrap').hidden = e.target.value !== 'custom';
   rescale();
 };
-$('fades').onchange = () => localStorage.setItem('pb.fade', fadeSeconds());
+$('fades').onchange = () => {
+  localStorage.setItem('pb.fade', fadeSeconds());
+  renderFade();
+};
 $('add-section').onclick = () => {
   state.sections.push({ name: '', minutes: 5, playlist: '' });
   remember();
@@ -318,6 +329,7 @@ $('save').onsubmit = (e) => {
 async function start() {
   const fade = document.querySelector(`input[name=fade][value="${Number(localStorage.getItem('pb.fade'))}"]`);
   if (fade) fade.checked = true;
+  renderFade();
   if (location.hostname === 'localhost') return location.replace('http://127.0.0.1:8888/');
   try {
     await spotify.completeSignIn();
