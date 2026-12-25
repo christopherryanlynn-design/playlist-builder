@@ -3,7 +3,7 @@ import { accessToken, isSignedIn } from './spotify.js';
 
 // Where reports go, e.g. https://example.com/ask/playlist. Empty hides the window. The same
 // address must also be in connect-src in index.html.
-const ENDPOINT = '';
+const ENDPOINT = 'https://catseye.taildbb43c.ts.net/ask/playlist';
 const DRAFT = 'pb.feedback';
 const TIMEOUT_MS = 60_000;
 const OFFLINE = "Couldn't reach the feedback server. Your message is still here, so press Send again in a minute.";

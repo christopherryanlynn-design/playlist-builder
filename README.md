@@ -36,7 +36,7 @@ Signed-in people get a **Feedback** button. Each message is logged as a ticket a
 
 It proves who is writing by sending the Spotify sign-in to the household server, which checks it with Spotify and doesn't keep it. The server side is `rosie/playlistfeedback.py` in the private household-bot repo.
 
-The button stays hidden until `ENDPOINT` in `web/feedback.js` is set and the same address is in `connect-src` in `web/index.html`.
+The address is `ENDPOINT` in `web/feedback.js`, and must match the one in `connect-src` in `web/index.html`. With `ENDPOINT` empty, the button stays hidden.
 
 ## Know before you use it
 
