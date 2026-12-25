@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.spotify.com https://accounts.spotify.com; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.spotify.com https://accounts.spotify.com https://catseye.taildbb43c.ts.net/ask/playlist; img-src 'self' data:; object-src 'none'; base-uri 'none'">
   <title>Playlist Builder</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
@@ -77,5 +77,24 @@
       <p id="saved" role="status"></p>
     </section>
   </main>
+
+  <button id="chat-open" hidden>Feedback</button>
+  <dialog id="chat" aria-labelledby="chat-title">
+    <div class="row between">
+      <h2 id="chat-title">Feedback</h2>
+      <button id="chat-close" class="icon quiet" aria-label="Close feedback">✕</button>
+    </div>
+    <div id="chat-log" role="log">
+      <p class="them">What went wrong, or what would make this better?</p>
+    </div>
+    <form id="chat-form">
+      <textarea id="chat-text" rows="3" maxlength="4000" aria-label="Your message" aria-describedby="chat-note"></textarea>
+      <p id="chat-status" role="status"></p>
+      <div class="row between">
+        <span id="chat-note" class="hint">Your class setup is sent too.</span>
+        <button id="chat-send" class="primary">Send</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

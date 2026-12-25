@@ -71,6 +71,20 @@ summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
 .grow input { width: 100%; }
 #save { align-items: end; margin-top: 18px; }
 
+#chat-open { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 2px 10px rgb(28 37 48 / .2); color: var(--accent); font-weight: 600; }
+#chat { position: fixed; inset: auto 16px 16px auto; margin: 0; width: min(380px, calc(100vw - 32px)); max-height: min(560px, calc(100dvh - 32px)); padding: 14px; flex-direction: column; gap: 10px; background: var(--page); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 30px rgb(28 37 48 / .25); }
+#chat[open] { display: flex; }
+#chat h2 { margin: 0; }
+#chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+#chat-log p { margin: 0; padding: 9px 12px; max-width: 88%; border-radius: 10px; overflow-wrap: anywhere; white-space: pre-line; }
+#chat-log .them { align-self: flex-start; background: var(--card); border: 1px solid var(--line); }
+#chat-log .me { align-self: flex-end; background: var(--accent); color: #fff; }
+#chat-text { display: block; width: 100%; resize: none; font: inherit; color: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+#chat-status { margin: 6px 0; }
+#chat-status:empty { display: none; }
+#chat-note { margin: 0; font-size: .9rem; }
+#chat-form .row { margin-top: 8px; }
+
 @media (max-width: 560px) {
   #sections li { grid-template-columns: minmax(0, 1fr) auto 44px; }
   #sections select { grid-column: 1 / -1; }
