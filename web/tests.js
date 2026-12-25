@@ -152,6 +152,39 @@ const tests = {
     ]);
     assert(got.length === 1 && got[0].artist === 'B, C' && got[0].durationMs === 1000, JSON.stringify(got));
   },
+  'a section with a range stays inside it and class still ends on time'() {
+    const R = (min, max) => ({ min: min * MIN, max: max * MIN });
+    const classes = [
+      [50, [R(1.5, 2), 42, 6]],
+      [50, [R(1.5, 2), R(35, 43), R(5, 8)]],
+      [50, [R(1.5, 2), 9, R(30, 34), 6]],
+      [45, [R(1.5, 2), 37, R(5, 7)]],
+    ];
+    let builds = 0;
+    for (const fadeMs of [0, 5000]) {
+      for (let seed = 1; seed <= 15; seed++) {
+        for (const [minutes, targets] of classes) {
+          const rng = seeded(seed);
+          const sections = targets.map((t, i) => ({ targetMs: t.max ? t : t * MIN, pool: songs(40, rng, `s${i}-`) }));
+          sections[0].pool.forEach((t, i) => { t.durationMs = 60_000 + i * 3000; }); // short breathwork tracks
+          const classMs = minutes * MIN;
+          const r = fitClass(sections, { rng, fadeMs, classMs, polishMs: 20 });
+          const about = `fade ${fadeMs}, seed ${seed}, ${JSON.stringify(targets)}: ${JSON.stringify(r.ends)}`;
+          // Work each section's length out independently: from its first song to the next section's.
+          const lengths = r.plan.map((tracks, i) => tracks.reduce((t, x) => t + x.durationMs - fadeMs, 0) + (i === r.plan.length - 1 ? fadeMs : 0));
+          assert(r.ok && Math.abs(lengths.reduce((a, b) => a + b, 0) - classMs) <= 1000, about);
+          targets.forEach((t, i) => assert(!t.max || (lengths[i] >= t.min - 1000 && lengths[i] <= t.max + 1000), about));
+          const swapped = swapOne(r.plan, r.plan.length - 1, 0, sections.at(-1).pool, sections.map((s) => s.targetMs), { fadeMs, classMs, rng });
+          assert(!swapped || Math.abs(swapped.offMs) <= 1000, `${about}: swap`);
+          builds++;
+        }
+      }
+    }
+    const rng = seeded(1);
+    const long = fitClass([{ targetMs: R(1.5, 2), pool: songs(20, rng, 'a') }, { targetMs: 48 * MIN, pool: songs(40, rng, 'b') }], { rng, classMs: 50 * MIN, budgetMs: 100 });
+    assert(!long.ok && !long.ends[0].ok && long.ends[0].offMs > 0, 'claimed a 2:30 song fits 1:30 to 2');
+    return `${builds} classes`;
+  },
   'overflow covers 2 minutes past the end, with no repeats and one song when one is enough'() {
     for (const fadeMs of [0, 8000]) {
       for (let seed = 1; seed <= 30; seed++) {

@@ -129,7 +129,7 @@ async function allPages(path) {
 
 export async function myPlaylists() {
   const lists = await allPages('/me/playlists?limit=50');
-  return lists.filter(Boolean).map((p) => ({ id: p.id, name: p.name, count: p.items?.total ?? null }));
+  return lists.filter(Boolean).map((p) => ({ id: p.id, name: p.name, count: p.items?.total ?? null, bySpotify: p.owner?.id === 'spotify' }));
 }
 
 /** Turns Spotify's playlist entries into songs we can time: no podcasts, local files or duplicates. */

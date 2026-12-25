@@ -2,6 +2,10 @@
 
 Builds playlists that land on an exact time, section by section. Pick a playlist for each part of class and a length. It chooses whole songs so class ends within 1 second of the target and each section ends on a song change, within 30 seconds of plan and usually closer. If class runs over, a song from the last section's playlist carries on for at least 2 more minutes, so stop the music when class ends. A checkbox turns that off.
 
+A section can have a range, like 1:30 to 2 minutes. It then stays inside the range, and class still ends on time.
+
+To use a song's Spotify Radio, choose **Make one from a song's Radio** in a section's playlist list. Spotify doesn't let apps read Radio or get recommendations, so the page shows how to copy the Radio into your own playlist, then picks that playlist up when you come back.
+
 ## Use it
 
 Open https://christopherryanlynn-design.github.io/playlist-builder/ on any phone or computer. Every push to `main` republishes it. Spotify only lets in people added under User Management in the app's Spotify dashboard.
