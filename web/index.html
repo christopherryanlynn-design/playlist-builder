@@ -30,11 +30,13 @@
     <section aria-labelledby="length-title">
       <h2 id="length-title">Class length</h2>
       <div class="row" id="lengths">
-        <label class="choice"><input type="radio" name="length" value="45" checked> 45 min</label>
+        <label class="choice"><input type="radio" name="length" value="45"> 45 min</label>
+        <label class="choice"><input type="radio" name="length" value="50" checked> 50 min</label>
         <label class="choice"><input type="radio" name="length" value="60"> 60 min</label>
         <label class="choice"><input type="radio" name="length" value="custom"> Custom</label>
-        <label id="custom-wrap" hidden><input id="custom" type="number" min="10" max="180" step="1" value="50" aria-label="Custom length in minutes"> min</label>
+        <label id="custom-wrap" hidden><input id="custom" type="number" min="10" max="180" step="1" value="55" aria-label="Custom length in minutes"> min</label>
       </div>
+      <label class="check"><input type="checkbox" id="overflow" checked> Keep music playing if class runs up to 2 minutes over</label>
     </section>
 
     <section aria-labelledby="sections-title">

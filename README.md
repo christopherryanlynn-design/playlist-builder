@@ -1,6 +1,6 @@
 # Playlist Builder
 
-Builds playlists that land on an exact time, section by section. Pick a playlist for each part of class and a length. It chooses whole songs so class ends within 1 second of the target and each section ends on a song change, within 30 seconds of plan and usually closer.
+Builds playlists that land on an exact time, section by section. Pick a playlist for each part of class and a length. It chooses whole songs so class ends within 1 second of the target and each section ends on a song change, within 30 seconds of plan and usually closer. If class runs over, a song from the last section's playlist carries on for at least 2 more minutes, so stop the music when class ends. A checkbox turns that off.
 
 ## Use it
 

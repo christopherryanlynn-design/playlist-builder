@@ -1,14 +1,15 @@
-import { CLASS_TOLERANCE_MS, SECTION_TOLERANCE_MS, fitClass, swapOne } from './fit.js';
+import { CLASS_TOLERANCE_MS, SECTION_TOLERANCE_MS, fitClass, pickOverflow, swapOne } from './fit.js';
 import * as spotify from './spotify.js';
 import { samplePlaylists } from './sample.js';
 import { refreshFeedback, setUpFeedback } from './feedback.js';
 
 const MIN = 60_000;
 const DEFAULTS = [
-  { name: 'Warm-up', minutes: 8, playlist: '' },
-  { name: 'Main work', minutes: 32, playlist: '' },
-  { name: 'Cool-down', minutes: 5, playlist: '' },
+  { name: 'Warm-up', minutes: 9, playlist: '' },
+  { name: 'Main work', minutes: 35, playlist: '' },
+  { name: 'Cool-down', minutes: 6, playlist: '' },
 ];
+const OVERFLOW_MS = 2 * MIN; // how far past its end a class can run
 const $ = (id) => document.getElementById(id);
 
 const state = {
@@ -16,7 +17,7 @@ const state = {
   playlists: [],
   sections: load(),
   tracks: new Map(), // playlist id -> songs
-  result: null, // { plan, ends, ..., setup }: setup is the sections it was built from
+  result: null, // { plan, ends, ..., setup, overflow }: setup is the sections it was built from
   locked: new Set(),
   removed: new Set(),
   unsaved: null, // a playlist that was created but whose songs failed to save
@@ -176,6 +177,7 @@ async function build() {
   state.locked.clear();
   state.removed.clear();
   const fadeMs = fadeSeconds() * 1000;
+  state.result = null;
   setResult(fitClass(setup, { fadeMs }), setup, fadeMs);
   $('name').value = `${classMinutes()} min class, ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
   $('result').hidden = false;
@@ -183,10 +185,36 @@ async function build() {
 }
 
 function setResult(fit, setup = state.result.setup, fadeMs = state.result.fadeMs) {
+  const before = state.result?.overflow ?? [];
   state.result = { ...fit, setup, fadeMs };
+  state.result.overflow = overflowFor(before);
   state.unsaved = null;
   $('saved').textContent = '';
   renderResult();
+}
+
+/** The songs for when class runs over: the ones already there if they still work, else new ones. */
+function overflowFor(before = []) {
+  if (!$('overflow').checked) return [];
+  const { plan, setup, fadeMs, totalMs, offMs } = state.result;
+  const used = new Set(plan.flat().map((t) => t.uri));
+  if (before.length && before.every((t) => !used.has(t.uri) && !state.removed.has(t.uri))) return before;
+  // Crossfade starts the next song `fadeMs` early, and class may have landed a moment off its target.
+  const needMs = OVERFLOW_MS - offMs + fadeMs;
+  return pickOverflow(plan, setup.at(-1).pool, needMs, { fadeMs, exclude: state.removed });
+}
+
+function changeOverflow() {
+  state.result.overflow = overflowFor();
+  state.unsaved = null;
+  $('saved').textContent = '';
+  renderResult();
+}
+
+function swapOverflow(old) {
+  state.removed.add(old.uri);
+  changeOverflow();
+  say(`Swapped out ${old.name}. Class itself stayed the same.`);
 }
 
 /** Picks new songs around the ones `keep(track, sectionIndex)` says to leave in place. */
@@ -220,8 +248,31 @@ function swap(sectionIndex, trackIndex) {
   }
 }
 
+function songRow(track, start, ...buttons) {
+  const name = track.url?.startsWith('https://open.spotify.com/')
+    ? el('a', { href: track.url, target: '_blank', rel: 'noopener', textContent: track.name })
+    : track.name;
+  return el('li', {},
+    el('span', { className: 'time', textContent: clock(start) }),
+    el('span', { className: 'song' }, name, el('small', { textContent: `${track.artist} · ${clock(track.durationMs)}` })),
+    ...buttons);
+}
+
+function overflowGroup(tracks, at) {
+  const last = state.result.setup.length - 1;
+  const rows = tracks.map((track) => {
+    const start = at;
+    at += track.durationMs - state.result.fadeMs;
+    return songRow(track, start, el('button', { className: 'swap-only', textContent: 'Swap', ariaLabel: `Swap ${track.name}`, onclick: () => { swapOverflow(track); $('result-title').focus(); } }));
+  });
+  const note = tracks.length ? 'stop the music when class ends' : `no songs left in the ${state.result.setup[last].name} playlist: add a few and build again`;
+  return el('div', { className: 'group', style: { '--c': color(last) } },
+    el('h3', {}, 'If class runs over', el('small', { className: tracks.length ? '' : 'off', textContent: note })),
+    el('ul', {}, ...rows));
+}
+
 function renderResult() {
-  const { plan, setup, fadeMs, ends, ok, totalMs, offMs } = state.result;
+  const { plan, setup, fadeMs, ends, ok, totalMs, offMs, overflow } = state.result;
   $('result-title').textContent = `${clock(totalMs)}, ${offBy(offMs)}`;
   $('result-title').classList.toggle('off', Math.abs(offMs) > CLASS_TOLERANCE_MS);
   $('result-note').textContent = ok
@@ -237,25 +288,20 @@ function renderResult() {
       at += track.durationMs - fadeMs;
       bars.push(el('span', { className: j ? '' : 'first', style: { '--c': color(i), 'flex-grow': track.durationMs, 'flex-basis': 0 } }));
       const locked = state.locked.has(track.uri);
-      const name = track.url?.startsWith('https://open.spotify.com/')
-        ? el('a', { href: track.url, target: '_blank', rel: 'noopener', textContent: track.name })
-        : track.name;
       const lock = el('button', { textContent: locked ? 'Locked' : 'Lock', ariaLabel: `Lock ${track.name}`, onclick: () => {
         state.locked[locked ? 'delete' : 'add'](track.uri);
         renderResult();
         document.querySelector(`[data-lock="${CSS.escape(track.uri)}"]`)?.focus();
       }, dataset: { lock: track.uri } });
       lock.setAttribute('aria-pressed', locked);
-      return el('li', {},
-        el('span', { className: 'time', textContent: clock(start) }),
-        el('span', { className: 'song' }, name, el('small', { textContent: `${track.artist} · ${clock(track.durationMs)}` })),
-        lock,
+      return songRow(track, start, lock,
         el('button', { textContent: 'Swap', ariaLabel: `Swap ${track.name}`, onclick: () => { swap(i, j); $('result-title').focus(); } }));
     });
     return el('div', { className: 'group', style: { '--c': color(i) } },
       el('h3', {}, setup[i].name, el('small', { className: off ? 'off' : '', textContent: tracks.length ? `ends ${clock(ends[i].actualMs)}, ${offBy(ends[i].offMs)}` : 'no songs available' })),
       el('ul', {}, ...rows));
   });
+  if ($('overflow').checked && totalMs) groups.push(overflowGroup(overflow, totalMs - fadeMs));
   $('timeline').replaceChildren(...bars);
   $('tracks').replaceChildren(...groups);
   const saveButton = $('save').querySelector('button');
@@ -264,12 +310,13 @@ function renderResult() {
 }
 
 async function save() {
-  const { plan, setup, fadeMs, totalMs } = state.result;
+  const { plan, setup, fadeMs, totalMs, overflow } = state.result;
   const fade = fadeMs ? `${fadeMs / 1000} second crossfade` : 'no crossfade';
-  const uris = plan.flat().map((t) => t.uri);
+  const uris = [...plan.flat(), ...overflow].map((t) => t.uri);
+  const extra = overflow.length ? ', then music in case class runs over' : '';
   // If songs failed to save last time, finish that playlist instead of making a second one.
   state.unsaved ??= {
-    playlist: await spotify.createPlaylist($('name').value.trim(), `${clock(totalMs)}: ${setup.map((s) => s.name).join(', ')}. Timed for ${fade}.`),
+    playlist: await spotify.createPlaylist($('name').value.trim(), `${clock(totalMs)}: ${setup.map((s) => s.name).join(', ')}${extra}. Timed for ${fade}.`),
     done: 0,
   };
   const pending = state.unsaved;
@@ -289,7 +336,7 @@ function describePage() {
   const { result } = state;
   const lines = [
     `Screen: ${$('builder').hidden ? 'welcome' : state.sample ? 'builder, made-up songs' : 'builder'}`,
-    `Class: ${classMinutes()} min, ${spotifyFade()}`,
+    `Class: ${classMinutes()} min, ${spotifyFade()}, ${$('overflow').checked ? 'music if it runs over' : 'no overflow'}`,
     `Sections: ${state.sections.map((s, i) => `${s.name || `Section ${i + 1}`} ${s.minutes} min${s.playlist ? '' : ' (no playlist)'}`).join(', ')}`,
   ];
   if (result) {
@@ -336,6 +383,10 @@ $('fades').onchange = () => {
   localStorage.setItem('pb.fade', fadeSeconds());
   renderFade();
 };
+$('overflow').onchange = () => {
+  localStorage.setItem('pb.overflow', $('overflow').checked ? 'on' : 'off');
+  if (state.result) changeOverflow();
+};
 $('add-section').onclick = () => {
   state.sections.push({ name: '', minutes: 5, playlist: '' });
   remember();
@@ -343,7 +394,12 @@ $('add-section').onclick = () => {
   $('sections').lastElementChild.querySelector('input').focus();
 };
 $('build').onclick = () => busy($('build'), 'Building…', build);
-$('again').onclick = () => { say(''); setResult(fitAround(isLocked)); };
+$('again').onclick = () => {
+  say('');
+  const fit = fitAround(isLocked);
+  state.result.overflow = []; // new songs after class too
+  setResult(fit);
+};
 $('save').onsubmit = (e) => {
   e.preventDefault();
   busy(e.submitter, 'Saving…', save);
@@ -355,6 +411,7 @@ async function start() {
   const fade = document.querySelector(`input[name=fade][value="${Number(localStorage.getItem('pb.fade'))}"]`);
   if (fade) fade.checked = true;
   renderFade();
+  $('overflow').checked = localStorage.getItem('pb.overflow') !== 'off';
   if (location.hostname === 'localhost') return location.replace('http://127.0.0.1:8888/');
   try {
     await spotify.completeSignIn();

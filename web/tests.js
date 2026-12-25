@@ -1,4 +1,4 @@
-import { fitClass, measure, pickSubset, swapOne } from './fit.js';
+import { fitClass, measure, pickOverflow, pickSubset, swapOne } from './fit.js';
 import { toTracks } from './spotify.js';
 import { samplePlaylists } from './sample.js';
 
@@ -152,8 +152,26 @@ const tests = {
     ]);
     assert(got.length === 1 && got[0].artist === 'B, C' && got[0].durationMs === 1000, JSON.stringify(got));
   },
-  'sample playlists fit the default 45 and 60 minute classes'() {
-    for (const minutes of [[8, 32, 5], [11, 42, 7]]) {
+  'overflow covers 2 minutes past the end, with no repeats and one song when one is enough'() {
+    for (const fadeMs of [0, 8000]) {
+      for (let seed = 1; seed <= 30; seed++) {
+        const rng = seeded(seed);
+        const sections = classOf([9, 35, 6], 40, rng);
+        const { plan, totalMs, offMs } = fitClass(sections, { rng, fadeMs, polishMs: 20 });
+        const need = 2 * MIN - offMs + fadeMs;
+        const over = pickOverflow(plan, sections[2].pool, need, { fadeMs, rng });
+        const about = `fade ${fadeMs}, seed ${seed}`;
+        assert(over.length === 1 && !plan.flat().includes(over[0]), about);
+        assert(totalMs - fadeMs + over[0].durationMs >= 52 * MIN, `${about}: too short`);
+      }
+    }
+    const short = [50_000, 60_000, 70_000].map((durationMs, i) => ({ uri: `t${i}`, durationMs }));
+    assert(pickOverflow([[]], short, 2 * MIN).length === 2, 'two short songs should cover it');
+    assert(pickOverflow([[short[2]]], short, 2 * MIN).length === 0, 'claimed cover it does not have');
+    assert(pickOverflow([[]], short, 2 * MIN, { exclude: new Set(['t0', 't1']) }).length === 0, 'removed song came back');
+  },
+  'sample playlists fit the default 50 minute class, and 45 and 60'() {
+    for (const minutes of [[9, 35, 6], [8, 32, 5], [11, 42, 7]]) {
       const r = fitClass(minutes.map((m, i) => ({ targetMs: m * MIN, pool: samplePlaylists[i].tracks })), { rng: seeded(7) });
       assert(r.ok, `${minutes}: ${r.offMs}`);
     }

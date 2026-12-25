@@ -156,3 +156,21 @@ export function swapOne(plan, sectionIndex, trackIndex, pool, targetsMs, { fadeM
   }
   return null;
 }
+
+/**
+ * Songs to follow the class, so there's music until `needMs` after its last song starts to hand over.
+ * One long enough song if there is one (no change while people are still in the room), else as few
+ * as possible. Empty when the pool can't cover it: a gap partway would be no better than silence.
+ */
+export function pickOverflow(plan, pool, needMs, { fadeMs = 0, exclude = new Set(), rng = Math.random } = {}) {
+  const inUse = new Set(plan.flat().map((t) => t.uri));
+  const free = shuffle(pool, rng).filter((t) => !inUse.has(t.uri) && !exclude.has(t.uri) && t.durationMs > 3 * fadeMs);
+  const one = free.find((t) => t.durationMs >= needMs);
+  if (one) return [one];
+  const picked = [];
+  for (const track of free.sort((a, b) => b.durationMs - a.durationMs)) {
+    picked.push(track);
+    if (sum(picked, fadeMs) + fadeMs >= needMs) return picked;
+  }
+  return [];
+}
