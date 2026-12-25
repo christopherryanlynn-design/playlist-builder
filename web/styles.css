@@ -45,8 +45,19 @@ input[type=number] { width: 5.2em; }
 .peak { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 200px; min-width: 0; white-space: nowrap; }
 #exit select { flex: 1 1 220px; min-width: 0; }
 #sections .limits input { width: 4.2em; padding-inline: 8px; text-align: center; }
-#radio { background: var(--card); border-radius: 10px; padding: 14px; margin-top: 12px; }
-#radio h3 { margin: 0; font-size: 1rem; }
+#past > select { width: 100%; margin: 12px 0; }
+#past-songs { max-height: 420px; overflow-y: auto; }
+#past-songs li { grid-template-columns: 3.6em minmax(0, 1fr) minmax(0, 13em); border-left: 6px solid var(--c); }
+#past-songs li.starts select { border-color: var(--accent); font-weight: 600; }
+#past-songs select { width: 100%; }
+@media (max-width: 560px) {
+  #past-songs li { grid-template-columns: 3.6em minmax(0, 1fr); }
+  #past-songs select { grid-column: 2; }
+}
+#past-sum { white-space: pre-line; }
+#past-sum:empty, #past-missing:empty { display: none; }
+.panel { background: var(--card); border-radius: 10px; padding: 14px; margin-top: 12px; }
+.panel h3 { margin: 0; font-size: 1rem; }
 #radio ol { margin: 10px 0 14px; padding-left: 22px; }
 #radio li + li { margin-top: 6px; }
 a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; }

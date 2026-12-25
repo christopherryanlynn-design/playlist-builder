@@ -286,3 +286,15 @@ export function pickOverflow(plan, pool, needMs, { fadeMs = 0, exclude = new Set
   }
   return [];
 }
+
+/**
+ * Splits a past class where its sections start. starts: Map of song index -> section.
+ * Each section runs to the next start, or the end; songs before the first start belong to none.
+ */
+export function splitClass(tracks, starts) {
+  const at = [...starts.keys()].sort((a, b) => a - b);
+  return at.map((from, i) => {
+    const part = tracks.slice(from, at[i + 1]);
+    return { section: starts.get(from), songs: part.length, lengthMs: sum(part, 0) };
+  });
+}

@@ -1,4 +1,4 @@
-import { CLASS_TOLERANCE_MS, fitClass, pickOverflow, swapOne } from './fit.js';
+import { CLASS_TOLERANCE_MS, fitClass, pickOverflow, splitClass, swapOne } from './fit.js';
 import * as spotify from './spotify.js';
 import { samplePlaylists } from './sample.js';
 import { refreshFeedback, setUpFeedback } from './feedback.js';
@@ -25,6 +25,7 @@ const state = {
   exit: loadExit(),
   tracks: new Map(), // playlist id -> songs
   result: null, // { plan, ends, ..., setup, fadeMs, classMs, exit, overflow }: setup is the sections it was built from
+  past: { id: '', starts: new Map(), counts: new Map() }, // the past class on show, and each class's song counts
   radio: null, // the section waiting for a playlist made from a song's Radio
   locked: new Set(),
   removed: new Set(),
@@ -272,6 +273,7 @@ function renderSections() {
   }));
   renderSum();
   renderExit();
+  if (!$('past').hidden) renderPast();
 }
 
 // ---- A playlist from a song's Radio ----
@@ -322,6 +324,99 @@ function findRadio(asked) {
     }
   })().finally(() => { looking = null; });
   return looking;
+}
+
+// ---- Copying a past class ----
+// She marks where each section starts and the page counts. It all stays in this browser.
+
+const EXIT = 'exit';
+const pastTracks = () => (state.sample ? samplePlaylists.find((p) => p.id === state.past.id)?.tracks : state.tracks.get(state.past.id)) ?? [];
+
+function openPast() {
+  const { past } = state;
+  $('past-list').replaceChildren(el('option', { value: '', textContent: 'Choose a past class' }), ...playlistOptions());
+  $('past-list').value = known(past.id) ? past.id : '';
+  $('past').hidden = false;
+  renderPast();
+  $('past-title').focus();
+}
+
+async function choosePast(id) {
+  const { past } = state;
+  past.id = id;
+  past.starts = new Map();
+  renderPast();
+  if (!id) return;
+  $('past-sum').textContent = 'Loading songs…';
+  try {
+    await tracksFor(id);
+  } catch (err) {
+    if (past.id === id) $('past-sum').textContent = err instanceof TypeError ? "Couldn't reach Spotify. Choose the class again." : err.message;
+    return;
+  }
+  if (past.id !== id) return; // another class was chosen meanwhile
+  if (pastTracks().length) past.starts.set(0, state.sections[0]);
+  renderPast();
+}
+
+function renderPast() {
+  const { past } = state;
+  const tracks = pastTracks();
+  // A section can be removed while this is open.
+  const order = [...state.sections, EXIT];
+  for (const [i, s] of past.starts) if (!order.includes(s)) past.starts.delete(i);
+  const nameOf = (s) => (s === EXIT ? 'Exit song' : labelOf(s));
+  const rankAt = (i) => order.indexOf(past.starts.get(i));
+  const marked = [...past.starts.keys()].sort((a, b) => a - b);
+  let at = 0;
+  $('past-songs').replaceChildren(...tracks.map((track, i) => {
+    // Only sections that fit between the marks above and below, so the order can't get mixed up.
+    const above = marked.filter((m) => m < i).map(rankAt).at(-1) ?? -1;
+    const below = marked.filter((m) => m > i).map(rankAt)[0] ?? order.length;
+    const select = el('select', { ariaLabel: `Section that starts with ${track.name}`, onchange: (e) => {
+      if (e.target.value === '') past.starts.delete(i);
+      else past.starts.set(i, order[Number(e.target.value)]);
+      renderPast();
+      $('past-songs').children[i].querySelector('select').focus();
+    } },
+      el('option', { value: '', textContent: '–' }),
+      ...order.flatMap((s, rank) => (rank > above && rank < below ? [el('option', { value: rank, textContent: `${nameOf(s)} starts` })] : [])));
+    select.value = past.starts.has(i) ? rankAt(i) : '';
+    const inside = past.starts.has(i) ? rankAt(i) : above;
+    const row = songRow(track, at, select);
+    row.style.setProperty('--c', inside < 0 ? 'transparent' : color(inside));
+    row.classList.toggle('starts', past.starts.has(i));
+    at += track.durationMs;
+    return row;
+  }));
+  const parts = splitClass(tracks, past.starts);
+  $('past-sum').textContent = parts.map((p) => `${nameOf(p.section)}: ${showSongs(p.songs)}, ${clock(p.lengthMs)}`).join('\n');
+  const missing = (state.playlists.find((p) => p.id === past.id)?.count ?? tracks.length) - tracks.length;
+  $('past-missing').textContent = missing > 0 && tracks.length
+    ? `${missing} of this playlist’s entries can’t be counted: repeats, podcasts, local files or songs Spotify no longer plays.` : '';
+  $('past-use').disabled = !parts.some((p) => p.section !== EXIT && isCounted(p.section));
+}
+
+/** Sets each section's song count from every class counted so far: one number, or the range they cover. */
+function usePast() {
+  const { past } = state;
+  past.counts.set(past.id, splitClass(pastTracks(), past.starts));
+  const seen = [...past.counts.values()].flat();
+  const changed = [];
+  for (const s of state.sections.filter(isCounted)) {
+    const songs = seen.filter((p) => p.section === s).map((p) => p.songs);
+    if (!songs.length) continue;
+    s.songs = Math.min(...songs);
+    s.maxSongs = Math.max(...songs) > s.songs ? Math.max(...songs) : undefined;
+    changed.push(`${labelOf(s)} ${showSongs(s.songs, s.maxSongs)}`);
+  }
+  remember();
+  renderSections();
+  const classes = past.counts.size;
+  say(`Set from ${classes} class${classes === 1 ? '' : 'es'}: ${changed.join(', ')}. ${classes === 1 ? 'Choose another past class to turn these into ranges.' : ''}`.trim());
+  $('past-list').value = '';
+  choosePast('');
+  $('message').scrollIntoView({ block: 'nearest' });
 }
 
 // ---- Building ----
@@ -556,6 +651,8 @@ async function openBuilder(sample) {
   state.sections = sample ? DEFAULTS.map((s, i) => ({ ...s, playlist: SAMPLE_PICKS[i] })) : load();
   state.exit = sample ? { playlist: 'exit', song: '' } : loadExit();
   state.result = null;
+  state.past = { id: '', starts: new Map(), counts: new Map() };
+  $('past').hidden = true;
   $('result').hidden = true;
   const minutes = (!sample && Number(localStorage.getItem('pb.length'))) || 50;
   closeRadio();
@@ -596,6 +693,10 @@ $('add-section').onclick = () => {
   renderSections();
   $('sections').lastElementChild.querySelector('input').focus();
 };
+$('past-open').onclick = openPast;
+$('past-close').onclick = () => { $('past').hidden = true; $('past-open').focus(); };
+$('past-list').onchange = (e) => choosePast(e.target.value);
+$('past-use').onclick = usePast;
 $('radio-check').onclick = () => busy($('radio-check'), 'Looking…', () => findRadio(true));
 $('radio-close').onclick = closeRadio;
 // Back from Spotify: look without being asked. A failure here can wait for the button.

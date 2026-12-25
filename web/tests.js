@@ -1,4 +1,4 @@
-import { fitClass, measure, pickOverflow, pickSubset, swapOne } from './fit.js';
+import { fitClass, measure, pickOverflow, pickSubset, splitClass, swapOne } from './fit.js';
 import { toTracks } from './spotify.js';
 import { samplePlaylists } from './sample.js';
 
@@ -217,6 +217,13 @@ const tests = {
     const few = fitClass([{ targetMs: { ...any, ...count(4) }, pool: songs(2, seeded(1), 'f') }], { rng: seeded(1), classMs, budgetMs: 50 });
     assert(!few.ok && few.ends[0].songsOff === -2, 'claimed 4 songs from a playlist of 2');
     return `${builds.size} different classes, slowest ${Math.round(slowest)}ms`;
+  },
+  'a past class splits where its sections start'() {
+    const tracks = songs(9, seeded(2), 'p');
+    const got = splitClass(tracks, new Map([[7, 'c'], [1, 'a'], [2, 'b']])); // marked out of order, first song unmarked
+    assert(got.map((p) => `${p.section}${p.songs}`).join() === 'a1,b5,c2', JSON.stringify(got));
+    assert(got[1].lengthMs === tracks.slice(2, 7).reduce((t, x) => t + x.durationMs, 0), 'wrong length');
+    assert(splitClass(tracks, new Map()).length === 0, 'no marks should give no sections');
   },
   'overflow covers 2 minutes past the end, with no repeats and one song when one is enough'() {
     for (const fadeMs of [0, 8000]) {

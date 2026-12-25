@@ -42,11 +42,26 @@
       <h2 id="sections-title">Sections</h2>
       <ol id="sections"></ol>
       <div class="row between">
-        <button id="add-section" class="quiet">Add a section</button>
+        <span>
+          <button id="add-section" class="quiet">Add a section</button>
+          <button id="past-open" class="quiet">Copy a past class</button>
+        </span>
         <span id="sum"></span>
       </div>
       <p class="hint">Set each section by songs, by time, or both. If it can vary, fill in both boxes, like 3 to 4.</p>
-      <div id="radio" hidden>
+      <div id="past" class="panel" hidden>
+        <h3 id="past-title" tabindex="-1">Copy a past class</h3>
+        <p class="hint">Choose a class you’ve taught and mark the song where each section starts. The number of songs in each section is copied to your setup.</p>
+        <select id="past-list" aria-label="Past class"></select>
+        <div class="group"><ul id="past-songs"></ul></div>
+        <p id="past-sum" role="status"></p>
+        <p id="past-missing" class="hint"></p>
+        <div class="row">
+          <button id="past-use" class="primary">Use these counts</button>
+          <button id="past-close" class="quiet">Close</button>
+        </div>
+      </div>
+      <div id="radio" class="panel" hidden>
         <h3 id="radio-title" tabindex="-1"></h3>
         <ol>
           <li>In Spotify, open the menu (⋯ or ⋮) on a song with the right feel and choose <b>Go to radio</b>.</li>
