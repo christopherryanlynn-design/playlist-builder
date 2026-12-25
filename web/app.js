@@ -89,13 +89,19 @@ function show(view) {
 // ---- Setup form ----
 
 const fadeSeconds = () => Number(document.querySelector('input[name=fade]:checked').value);
-/** Mix and Automix cut a different amount from every song, so no timing survives them. */
+/**
+ * Mix and Automix cut a different amount from every song, and Autoplay keeps the music going
+ * after the last one, so no timing survives them.
+ */
+function spotifySettings(seconds) {
+  return seconds
+    ? `In Spotify, set crossfade to ${seconds} seconds and turn off Mix, Automix, Autoplay, shuffle and repeat, or class won't end on time.`
+    : "In Spotify, turn off crossfade, Mix, Automix, Autoplay, shuffle and repeat, or class won't end on time.";
+}
 function renderFade() {
   const seconds = fadeSeconds();
   $('fade-title').textContent = seconds ? `Crossfade: ${seconds} seconds` : 'Crossfade: off';
-  $('reminder').textContent = seconds
-    ? `In Spotify, set crossfade to ${seconds} seconds and keep Mix, Automix and shuffle off, or class won't end on time.`
-    : "In Spotify, keep crossfade, Mix, Automix and shuffle off, or class will end early.";
+  $('reminder').textContent = spotifySettings(seconds);
 }
 const classMinutes = () => {
   const picked = document.querySelector('input[name=length]:checked').value;
@@ -272,10 +278,8 @@ async function save() {
   state.unsaved = null;
   const link = pending.playlist.external_urls?.spotify;
   $('saved').replaceChildren('Saved. ',
-    link?.startsWith('https://open.spotify.com/') ? el('a', { href: link, target: '_blank', rel: 'noopener', textContent: `Open ${pending.playlist.name}` }) : '',
-    fadeMs
-      ? ` Before class, set crossfade to ${fadeMs / 1000} seconds in Spotify's settings and turn off Mix, Automix and shuffle, or the timing will shift.`
-      : ' Before class, turn off crossfade, Mix, Automix and shuffle in Spotify, or the timing will shift.');
+    link?.startsWith('https://open.spotify.com/') ? el('a', { href: link, target: '_blank', rel: 'noopener', textContent: `Open ${pending.playlist.name}` }) : pending.playlist.name,
+    `. ${spotifySettings(fadeMs / 1000)}`);
 }
 
 // ---- Wiring ----

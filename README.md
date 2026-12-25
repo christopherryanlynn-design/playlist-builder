@@ -33,5 +33,5 @@ With the app running, open http://127.0.0.1:8888/tests.html.
 
 - Spotify's [developer policy](https://developer.spotify.com/policy) says Spotify can't be played publicly from a business and names dance studios. Check what the studio is licensed for before using this in class.
 - The same policy bars apps from mixing or overlapping songs, so this app never does. For blended transitions, turn on crossfade in Spotify itself and pick the same length here; the timing allows for the overlaps.
-- Crossfade in Spotify must match the setting used here, with Mix, Automix and shuffle off, or the timing will shift. Off is the most exact.
+- Crossfade in Spotify must match the setting used here, with Mix, Automix, Autoplay, shuffle and repeat off, or class won't end on time. Off is the most exact.
 - The Spotify sign-in is kept in the browser's local storage. That is fine for a personal app on your own computer. An app for many users should keep it on a server.
