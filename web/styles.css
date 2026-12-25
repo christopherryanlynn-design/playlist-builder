@@ -38,10 +38,13 @@ input[type=number] { width: 5.2em; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 6px; cursor: pointer; }
 
 #sections { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-#sections li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.4fr) 44px; gap: 8px; align-items: center; background: var(--card); padding: 10px; border-radius: 10px; border-left: 6px solid var(--c); }
+#sections li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 44px; gap: 8px; align-items: center; background: var(--card); padding: 10px; border-radius: 10px; border-left: 6px solid var(--c); }
 #sections input[type=text], #sections select { width: 100%; }
-.minutes { white-space: nowrap; }
-#sections .minutes input { width: 4.2em; padding-inline: 8px; text-align: center; }
+.limits { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; }
+.limits > span { white-space: nowrap; }
+.peak { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 200px; min-width: 0; white-space: nowrap; }
+#exit select { flex: 1 1 220px; min-width: 0; }
+#sections .limits input { width: 4.2em; padding-inline: 8px; text-align: center; }
 #radio { background: var(--card); border-radius: 10px; padding: 14px; margin-top: 12px; }
 #radio h3 { margin: 0; font-size: 1rem; }
 #radio ol { margin: 10px 0 14px; padding-left: 22px; }
@@ -95,6 +98,6 @@ summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
 
 @media (max-width: 560px) {
   #sections li { grid-template-columns: minmax(0, 1fr) 44px; }
-  #sections select, #sections .minutes { grid-column: 1 / -1; }
+  #sections li > select { grid-column: 1 / -1; }
   #sections .icon { grid-column: 2; grid-row: 1; }
 }
