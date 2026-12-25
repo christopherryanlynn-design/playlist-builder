@@ -1,6 +1,7 @@
 // Picks whole songs so every section ends on a song change and the class lands on time.
 // The class end is strict. Section changes inside it get more room, because whole songs often
 // can't fill a short section exactly: a 5 minute cool-down is too long for one song, too short for two.
+// A section's target is a length in ms, or { min, max } when the studio allows a range.
 // Pure functions, no Spotify knowledge: a track is { uri, name, artist, durationMs }.
 
 const BUCKET_MS = 100;
@@ -70,37 +71,52 @@ export function pickSubset(pool, needMs, slackMs, rng, allowEmpty) {
   return picked;
 }
 
-/** How far each section change (when its next song starts), and the class end, is from plan. */
-export function measure(plan, targetsMs, fadeMs = 0) {
+const isRange = (target) => typeof target === 'object';
+const shortest = (target) => (isRange(target) ? target.min : target);
+const longest = (target) => (isRange(target) ? target.max : target);
+const add = (list) => list.reduce((a, b) => a + b, 0);
+
+/**
+ * How far each section, and the class end, is from plan. A fixed section is judged by when it ends,
+ * so small misses never add up. A range is judged by its own length, and what follows starts afresh.
+ */
+export function measure(plan, targets, fadeMs = 0, classMs = add(targets)) {
   let actual = 0;
   let planned = 0;
   const ends = plan.map((tracks, i) => {
+    const started = actual;
     actual += sum(tracks, fadeMs);
     if (i === plan.length - 1) actual += fadeMs;
-    planned += targetsMs[i];
-    return { actualMs: actual, plannedMs: planned, offMs: actual - planned };
+    const lengthMs = actual - started;
+    const target = targets[i];
+    if (isRange(target)) {
+      planned = actual;
+      const offMs = lengthMs - Math.min(target.max, Math.max(target.min, lengthMs));
+      return { actualMs: actual, lengthMs, offMs, ok: Math.abs(offMs) <= CLASS_TOLERANCE_MS };
+    }
+    planned += target;
+    const offMs = actual - planned;
+    return { actualMs: actual, lengthMs, offMs, ok: Math.abs(offMs) <= SECTION_TOLERANCE_MS };
   });
   return {
     ends,
     totalMs: actual,
-    offMs: actual - planned,
+    offMs: actual - classMs,
     ok: plan.every((t) => t.length)
-      && Math.abs(actual - planned) <= CLASS_TOLERANCE_MS
-      && ends.every((e) => Math.abs(e.offMs) <= SECTION_TOLERANCE_MS),
+      && Math.abs(actual - classMs) <= CLASS_TOLERANCE_MS
+      && ends.every((e) => e.ok),
   };
 }
 
 /**
- * sections: [{ targetMs, pool, locked: [{ index, track }] }]
+ * sections: [{ targetMs, pool, locked: [{ index, track }] }]. With ranges, give `classMs` too.
  * Returns { plan: [[track]], ...measure() }. When `ok` is false, it is the nearest fit found.
  * Settles for the first fit whose section changes are close; otherwise spends `polishMs` improving.
  */
-export function fitClass(sections, { fadeMs = 0, exclude = new Set(), rng = Math.random, budgetMs = 1500, polishMs = 150 } = {}) {
+export function fitClass(sections, { fadeMs = 0, exclude = new Set(), rng = Math.random, budgetMs = 1500, polishMs = 150, classMs = add(sections.map((s) => s.targetMs)) } = {}) {
   const targets = sections.map((s) => s.targetMs);
   const lockedUris = sections.flatMap((s) => (s.locked ?? []).map((l) => l.track.uri));
-  const plannedEnds = targets.map((_, i) => targets.slice(0, i + 1).reduce((a, b) => a + b, 0));
-  const classMs = plannedEnds.at(-1);
-  const room = sections.map((s) => s.targetMs - sum((s.locked ?? []).map((l) => l.track), fadeMs));
+  const room = sections.map((s) => longest(s.targetMs) - sum((s.locked ?? []).map((l) => l.track), fadeMs));
   const roomiest = room.indexOf(Math.max(...room));
   const started = performance.now();
   const elapsed = () => performance.now() - started;
@@ -124,19 +140,45 @@ export function fitClass(sections, { fadeMs = 0, exclude = new Set(), rng = Math
     // Any close section will do, for variety. Allow more room only if that keeps failing.
     const slack = attempts++ < 5 ? SECTION_CLOSE_MS : SECTION_TOLERANCE_MS;
 
+    // How long a range may be this time, leaving the sections still to fill room to finish on time.
+    const lengths = [];
+    const windowFor = (i) => {
+      const { min, max } = targets[i];
+      const left = classMs - add(lengths.filter((l) => l !== undefined));
+      const others = targets.filter((_, j) => j !== i && lengths[j] === undefined);
+      const give = isRange(targets[roomiest]) ? 0 : SECTION_CLOSE_MS;
+      const lo = Math.max(min, left - add(others.map(longest)) - give);
+      const hi = Math.min(max, left - add(others.map(shortest)) + give);
+      return lo <= hi ? { lo, hi } : { lo: min, hi: max };
+    };
+    /** Fills an outer section. `behindMs`: how far the clock is behind plan where it joins the class. */
+    const fillOuter = (i, behindMs) => {
+      const tail = i === sections.length - 1 ? fadeMs : 0; // the last song has nothing to fade into
+      let ms;
+      if (isRange(targets[i])) {
+        const { lo, hi } = windowFor(i);
+        ms = fill(i, (lo + hi) / 2 - tail, (hi - lo) / 2);
+      } else {
+        ms = fill(i, targets[i] + behindMs - tail, slack);
+      }
+      lengths[i] = ms + tail;
+      return isRange(targets[i]) ? 0 : behindMs + targets[i] - lengths[i];
+    };
+
     // Work inwards from both ends of class, then let the roomiest section absorb what is left:
     // it has the most song combinations, so it can hit the class end almost exactly.
-    // Each step aims at the running clock, not the section length, so small misses never add up.
-    let before = 0;
-    let after = fadeMs; // the last song has nothing to fade into
-    for (let i = 0; i < roomiest; i++) before += fill(i, plannedEnds[i] - before, slack);
-    for (let i = sections.length - 1; i > roomiest; i--) after += fill(i, classMs - plannedEnds[i - 1] - after, slack);
-    fill(roomiest, classMs - before - after, 0);
+    // Each step makes up for the last one's miss, so small misses never add up.
+    let behind = 0;
+    for (let i = 0; i < roomiest; i++) behind = fillOuter(i, behind);
+    behind = 0;
+    for (let i = sections.length - 1; i > roomiest; i--) behind = fillOuter(i, behind);
+    const tail = roomiest === sections.length - 1 ? fadeMs : 0;
+    fill(roomiest, classMs - add(lengths.filter((l) => l !== undefined)) - tail, 0);
 
-    const result = { plan, ...measure(plan, targets, fadeMs) };
+    const result = { plan, ...measure(plan, targets, fadeMs, classMs) };
     result.score =
       Math.max(0, Math.abs(result.offMs) - CLASS_TOLERANCE_MS) * 1000 +
-      result.ends.reduce((t, e) => t + Math.max(0, Math.abs(e.offMs) - SECTION_CLOSE_MS), 0) +
+      result.ends.reduce((t, e, i) => t + Math.max(0, Math.abs(e.offMs) - (isRange(targets[i]) ? CLASS_TOLERANCE_MS : SECTION_CLOSE_MS)), 0) +
       plan.filter((t) => !t.length).length * 1e12;
     if (!best || result.score < best.score) best = result;
   } while (best.score > 0 && elapsed() < (best.ok ? polishMs : budgetMs));
@@ -145,13 +187,13 @@ export function fitClass(sections, { fadeMs = 0, exclude = new Set(), rng = Math
 }
 
 /** Replaces one song and leaves the rest alone. Null when no single song keeps the timing. */
-export function swapOne(plan, sectionIndex, trackIndex, pool, targetsMs, { fadeMs = 0, exclude = new Set(), rng = Math.random } = {}) {
+export function swapOne(plan, sectionIndex, trackIndex, pool, targets, { fadeMs = 0, exclude = new Set(), rng = Math.random, classMs = add(targets) } = {}) {
   const inUse = new Set(plan.flat().map((t) => t.uri));
   for (const track of shuffle(pool, rng)) {
     if (inUse.has(track.uri) || exclude.has(track.uri) || track.durationMs <= 3 * fadeMs) continue;
     const next = plan.map((tracks, i) =>
       i === sectionIndex ? tracks.map((t, j) => (j === trackIndex ? track : t)) : tracks);
-    const measured = measure(next, targetsMs, fadeMs);
+    const measured = measure(next, targets, fadeMs, classMs);
     if (measured.ok) return { plan: next, ...measured };
   }
   return null;
