@@ -86,7 +86,7 @@ export async function completeSignIn() {
 }
 
 let refreshing = null;
-async function accessToken(force = false) {
+export async function accessToken(force = false) {
   const token = readToken();
   if (!token) throw new SpotifyError('Sign in to Spotify first.', 401);
   if (!force && token.expiresAt > Date.now() + 60_000) return token.access;

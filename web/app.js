@@ -1,6 +1,7 @@
 import { CLASS_TOLERANCE_MS, SECTION_TOLERANCE_MS, fitClass, swapOne } from './fit.js';
 import * as spotify from './spotify.js';
 import { samplePlaylists } from './sample.js';
+import { refreshFeedback, setUpFeedback } from './feedback.js';
 
 const MIN = 60_000;
 const DEFAULTS = [
@@ -84,6 +85,7 @@ function show(view) {
   $('builder').hidden = view !== 'builder';
   $('account').hidden = view !== 'builder';
   $('account').textContent = state.sample ? 'Leave sample' : 'Sign out';
+  refreshFeedback();
 }
 
 // ---- Setup form ----
@@ -282,6 +284,23 @@ async function save() {
     `. ${spotifySettings(fadeMs / 1000)}`);
 }
 
+/** What's on the page, for a feedback report. Section names and times, never playlists or songs. */
+function describePage() {
+  const { result } = state;
+  const lines = [
+    `Screen: ${$('builder').hidden ? 'welcome' : state.sample ? 'builder, made-up songs' : 'builder'}`,
+    `Class: ${classMinutes()} min, ${spotifyFade()}`,
+    `Sections: ${state.sections.map((s, i) => `${s.name || `Section ${i + 1}`} ${s.minutes} min${s.playlist ? '' : ' (no playlist)'}`).join(', ')}`,
+  ];
+  if (result) {
+    lines.push(`Result: ${clock(result.totalMs)}, ${offBy(result.offMs)}, ${result.plan.flat().length} songs, ${state.locked.size} locked, ${state.removed.size} swapped out`);
+  }
+  if (!$('message').hidden) lines.push(`Message showing: ${$('message').textContent}`);
+  lines.push(`Window: ${innerWidth}×${innerHeight}`, `Browser: ${navigator.userAgent}`);
+  return lines.join('\n');
+}
+const spotifyFade = () => (fadeSeconds() ? `${fadeSeconds()} second crossfade` : 'no crossfade');
+
 // ---- Wiring ----
 
 async function openBuilder(sample) {
@@ -329,6 +348,8 @@ $('save').onsubmit = (e) => {
   e.preventDefault();
   busy(e.submitter, 'Saving…', save);
 };
+
+setUpFeedback(describePage);
 
 async function start() {
   const fade = document.querySelector(`input[name=fade][value="${Number(localStorage.getItem('pb.fade'))}"]`);
