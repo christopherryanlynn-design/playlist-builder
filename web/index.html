@@ -36,7 +36,6 @@
         <label class="choice"><input type="radio" name="length" value="custom"> Custom</label>
         <label id="custom-wrap" hidden><input id="custom" type="number" min="10" max="180" step="1" value="55" aria-label="Custom length in minutes"> min</label>
       </div>
-      <label class="check"><input type="checkbox" id="overflow" checked> Keep music playing if class runs up to 2 minutes over</label>
     </section>
 
     <section aria-labelledby="sections-title">
@@ -46,7 +45,7 @@
         <button id="add-section" class="quiet">Add a section</button>
         <span id="sum"></span>
       </div>
-      <p class="hint">If a section can vary, fill in both times, like 1:30 to 2.</p>
+      <p class="hint">Set each section by songs, by time, or both. If it can vary, fill in both boxes, like 3 to 4.</p>
       <div id="radio" hidden>
         <h3 id="radio-title" tabindex="-1"></h3>
         <ol>
@@ -60,6 +59,12 @@
           <button id="radio-close" class="quiet">Cancel</button>
         </div>
       </div>
+    </section>
+
+    <section aria-labelledby="exit-title">
+      <h2 id="exit-title">Exit song</h2>
+      <label class="check"><input type="checkbox" id="overflow" checked> Play an exit song when class time is up</label>
+      <div class="row" id="exit"></div>
     </section>
 
     <details id="fade-box">

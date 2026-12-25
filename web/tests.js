@@ -185,6 +185,39 @@ const tests = {
     assert(!long.ok && !long.ends[0].ok && long.ends[0].offMs > 0, 'claimed a 2:30 song fits 1:30 to 2');
     return `${builds} classes`;
   },
+  'a class set by song counts has them, ends on its peak song, and ends on time'() {
+    const count = (min, max = min) => ({ count: { min, max } });
+    const classMs = 50 * MIN;
+    const any = { min: 0, max: classMs };
+    const targets = [{ min: 1.5 * MIN, max: 2 * MIN }, { ...any, ...count(1) }, { ...any, ...count(6) },
+      { ...any, ...count(3, 4) }, { ...any, ...count(2, 3) }, { min: 3 * MIN, max: 5 * MIN, ...count(1) }];
+    let slowest = 0;
+    const builds = new Set();
+    for (const fadeMs of [0, 5000]) {
+      for (const shared of [false, true]) { // a playlist per section, or one for everything but breathwork
+        for (let seed = 1; seed <= 12; seed++) {
+          const rng = seeded(seed);
+          const one = songs(60, rng, 'one');
+          const sections = targets.map((targetMs, i) => ({ targetMs, pool: shared ? one : songs(20, rng, `s${i}-`) }));
+          sections[0].pool = songs(12, rng, 'breath').map((t, i) => ({ ...t, durationMs: 80_000 + i * 5000 }));
+          const peak = sections[4].pool[7];
+          sections[4].locked = [{ index: Infinity, track: peak }];
+          const t0 = performance.now();
+          const r = fitClass(sections, { rng, fadeMs, classMs, polishMs: 20 });
+          slowest = Math.max(slowest, performance.now() - t0);
+          const about = `fade ${fadeMs}, shared ${shared}, seed ${seed}: ${r.plan.map((t) => t.length)} ${JSON.stringify(r.ends)}`;
+          const uris = r.plan.flat().map((t) => t.uri);
+          assert(r.ok && Math.abs(r.totalMs - classMs) <= 1000 && new Set(uris).size === uris.length, about);
+          targets.forEach(({ count: c }, i) => assert(!c || (r.plan[i].length >= c.min && r.plan[i].length <= c.max), about));
+          assert(r.plan[4].at(-1) === peak, `${about}: peak isn't last`);
+          builds.add(uris.join());
+        }
+      }
+    }
+    const few = fitClass([{ targetMs: { ...any, ...count(4) }, pool: songs(2, seeded(1), 'f') }], { rng: seeded(1), classMs, budgetMs: 50 });
+    assert(!few.ok && few.ends[0].songsOff === -2, 'claimed 4 songs from a playlist of 2');
+    return `${builds.size} different classes, slowest ${Math.round(slowest)}ms`;
+  },
   'overflow covers 2 minutes past the end, with no repeats and one song when one is enough'() {
     for (const fadeMs of [0, 8000]) {
       for (let seed = 1; seed <= 30; seed++) {

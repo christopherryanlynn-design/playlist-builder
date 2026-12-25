@@ -2,6 +2,7 @@
 // The class end is strict. Section changes inside it get more room, because whole songs often
 // can't fill a short section exactly: a 5 minute cool-down is too long for one song, too short for two.
 // A section's target is a length in ms, or { min, max } when the studio allows a range.
+// With `count: { min, max }` on it, the section also has that many songs.
 // Pure functions, no Spotify knowledge: a track is { uri, name, artist, durationMs }.
 
 const BUCKET_MS = 100;
@@ -71,9 +72,70 @@ export function pickSubset(pool, needMs, slackMs, rng, allowEmpty) {
   return picked;
 }
 
+/**
+ * Like pickSubset, but with a number of songs in `count`. Wide slack is met by drawing songs at
+ * random, which varies more than the search; the search is for exact totals and tight spots.
+ */
+export function pickCounted(pool, needMs, slackMs, count, rng) {
+  const most = Math.min(count.max, pool.length);
+  const fewest = Math.min(count.min, most);
+  if (most <= 0) return [];
+  if (slackMs > 0) {
+    for (let i = 0; i < 60; i++) {
+      const picked = shuffle(pool, rng).slice(0, fewest + Math.floor(rng() * (most - fewest + 1)));
+      if (picked.length && Math.abs(picked.reduce((t, s) => t + s.durationMs, 0) - needMs) <= slackMs) return picked;
+    }
+  }
+  const width = Math.floor((Math.max(needMs, 0) + Math.max(...pool.map((t) => t.durationMs))) / BUCKET_MS) + 2;
+  // Row n holds the totals that n songs can make.
+  const total = new Float64Array((most + 1) * width).fill(-1);
+  const via = new Int16Array(total.length).fill(-1);
+  const from = new Int32Array(total.length).fill(-1);
+  const top = new Int32Array(most + 1).fill(-1);
+  total[0] = 0;
+  top[0] = 0;
+  pool.forEach((track, i) => {
+    // Most songs first, so a song can never be added to a total that already contains it.
+    for (let n = Math.min(i, most - 1); n >= 0; n--) {
+      for (let b = 0; b <= top[n]; b++) {
+        const at = n * width + b;
+        if (total[at] < 0) continue;
+        const next = total[at] + track.durationMs;
+        const nb = Math.floor(next / BUCKET_MS);
+        const to = (n + 1) * width + nb;
+        if (nb >= width || total[to] >= 0) continue;
+        total[to] = next;
+        via[to] = i;
+        from[to] = at;
+        if (nb > top[n + 1]) top[n + 1] = nb;
+      }
+    }
+  });
+  let best = -1;
+  for (let n = fewest; n <= most; n++) {
+    for (let at = n * width; at <= n * width + top[n]; at++) {
+      if (total[at] >= 0 && (best < 0 || Math.abs(total[at] - needMs) < Math.abs(total[best] - needMs))) best = at;
+    }
+  }
+  // Too little time for that many songs: the shortest ones are the nearest there is.
+  if (best < 0) return [...pool].sort((a, b) => a.durationMs - b.durationMs).slice(0, fewest);
+  const picked = [];
+  for (; via[best] >= 0; best = from[best]) picked.push(pool[via[best]]);
+  return picked;
+}
+
 const isRange = (target) => typeof target === 'object';
-const shortest = (target) => (isRange(target) ? target.min : target);
-const longest = (target) => (isRange(target) ? target.max : target);
+/** The lengths a section can be expected to have. For a song count, that depends on its songs. */
+function expected({ targetMs, pool }, fadeMs) {
+  if (!isRange(targetMs)) return { min: targetMs, max: targetMs };
+  const { min, max, count } = targetMs;
+  if (!count || !pool.length) return { min, max };
+  const lengths = pool.map((t) => t.durationMs - fadeMs).sort((a, b) => a - b);
+  const quarter = Math.floor(lengths.length / 4);
+  const lo = Math.max(min, count.min * lengths[quarter]);
+  const hi = Math.min(max, count.max * lengths[lengths.length - 1 - quarter]);
+  return lo <= hi ? { min: lo, max: hi } : { min, max };
+}
 const add = (list) => list.reduce((a, b) => a + b, 0);
 
 /**
@@ -92,7 +154,9 @@ export function measure(plan, targets, fadeMs = 0, classMs = add(targets)) {
     if (isRange(target)) {
       planned = actual;
       const offMs = lengthMs - Math.min(target.max, Math.max(target.min, lengthMs));
-      return { actualMs: actual, lengthMs, offMs, ok: Math.abs(offMs) <= CLASS_TOLERANCE_MS };
+      const { count } = target;
+      const songsOff = count ? tracks.length - Math.min(count.max, Math.max(count.min, tracks.length)) : 0;
+      return { actualMs: actual, lengthMs, offMs, songsOff, ok: Math.abs(offMs) <= CLASS_TOLERANCE_MS && !songsOff };
     }
     planned += target;
     const offMs = actual - planned;
@@ -110,13 +174,15 @@ export function measure(plan, targets, fadeMs = 0, classMs = add(targets)) {
 
 /**
  * sections: [{ targetMs, pool, locked: [{ index, track }] }]. With ranges, give `classMs` too.
+ * A locked song with index Infinity stays last in its section.
  * Returns { plan: [[track]], ...measure() }. When `ok` is false, it is the nearest fit found.
  * Settles for the first fit whose section changes are close; otherwise spends `polishMs` improving.
  */
 export function fitClass(sections, { fadeMs = 0, exclude = new Set(), rng = Math.random, budgetMs = 1500, polishMs = 150, classMs = add(sections.map((s) => s.targetMs)) } = {}) {
   const targets = sections.map((s) => s.targetMs);
   const lockedUris = sections.flatMap((s) => (s.locked ?? []).map((l) => l.track.uri));
-  const room = sections.map((s) => longest(s.targetMs) - sum((s.locked ?? []).map((l) => l.track), fadeMs));
+  const spans = sections.map((s) => expected(s, fadeMs));
+  const room = sections.map((s, i) => spans[i].max - sum((s.locked ?? []).map((l) => l.track), fadeMs));
   const roomiest = room.indexOf(Math.max(...room));
   const started = performance.now();
   const elapsed = () => performance.now() - started;
@@ -131,7 +197,11 @@ export function fitClass(sections, { fadeMs = 0, exclude = new Set(), rng = Math
       const pool = shuffle(sections[i].pool.filter((t) => !used.has(t.uri) && t.durationMs > 3 * fadeMs), rng)
         .slice(0, MAX_POOL).map((track) => ({ track, durationMs: track.durationMs - fadeMs }));
       const need = roomMs - sum(locked.map((l) => l.track), fadeMs);
-      const tracks = shuffle(pickSubset(pool, need, slackMs, rng, locked.length > 0), rng).map((p) => p.track);
+      const { count } = targets[i];
+      const picked = count
+        ? pickCounted(pool, need, slackMs, { min: Math.max(0, count.min - locked.length), max: count.max - locked.length }, rng)
+        : pickSubset(pool, need, slackMs, rng, locked.length > 0);
+      const tracks = shuffle(picked, rng).map((p) => p.track);
       for (const l of locked) tracks.splice(Math.min(l.index, tracks.length), 0, l.track);
       tracks.forEach((t) => used.add(t.uri));
       plan[i] = tracks;
@@ -145,10 +215,10 @@ export function fitClass(sections, { fadeMs = 0, exclude = new Set(), rng = Math
     const windowFor = (i) => {
       const { min, max } = targets[i];
       const left = classMs - add(lengths.filter((l) => l !== undefined));
-      const others = targets.filter((_, j) => j !== i && lengths[j] === undefined);
+      const others = spans.filter((_, j) => j !== i && lengths[j] === undefined);
       const give = isRange(targets[roomiest]) ? 0 : SECTION_CLOSE_MS;
-      const lo = Math.max(min, left - add(others.map(longest)) - give);
-      const hi = Math.min(max, left - add(others.map(shortest)) + give);
+      const lo = Math.max(min, left - add(others.map((o) => o.max)) - give);
+      const hi = Math.min(max, left - add(others.map((o) => o.min)) + give);
       return lo <= hi ? { lo, hi } : { lo: min, hi: max };
     };
     /** Fills an outer section. `behindMs`: how far the clock is behind plan where it joins the class. */
@@ -178,7 +248,7 @@ export function fitClass(sections, { fadeMs = 0, exclude = new Set(), rng = Math
     const result = { plan, ...measure(plan, targets, fadeMs, classMs) };
     result.score =
       Math.max(0, Math.abs(result.offMs) - CLASS_TOLERANCE_MS) * 1000 +
-      result.ends.reduce((t, e, i) => t + Math.max(0, Math.abs(e.offMs) - (isRange(targets[i]) ? CLASS_TOLERANCE_MS : SECTION_CLOSE_MS)), 0) +
+      result.ends.reduce((t, e, i) => t + Math.max(0, Math.abs(e.offMs) - (isRange(targets[i]) ? CLASS_TOLERANCE_MS : SECTION_CLOSE_MS)) + Math.abs(e.songsOff ?? 0) * 60_000, 0) +
       plan.filter((t) => !t.length).length * 1e12;
     if (!best || result.score < best.score) best = result;
   } while (best.score > 0 && elapsed() < (best.ok ? polishMs : budgetMs));
