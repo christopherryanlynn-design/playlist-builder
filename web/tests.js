@@ -1,4 +1,4 @@
-import { fillPools, fitClass, inOrder, measure, pickOverflow, pickSubset, splitClass, swapOptions, timesFromPast } from './fit.js';
+import { fillPools, fitClass, inOrder, keepLocked, measure, pickOverflow, pickSubset, splitClass, swapOptions, timesFromPast } from './fit.js';
 import { artistsFrom, findNew, titleOf, Used } from './fresh.js';
 import { neighbours, parsePlayed, timeMix } from './mix.js';
 import { matchTimes } from './read.js';
@@ -458,6 +458,26 @@ const tests = {
     } finally {
       frame.remove();
     }
+  },
+
+  'locked songs are kept for a new class where they still fit'() {
+    const t = (uri, minutes) => ({ uri, durationMs: minutes * 60_000 });
+    const range = (min, max, count) => ({ min: min * 60_000, max: max * 60_000, timed: true, count });
+    const lock = (id, track) => ({ id, index: 0, track });
+    const sections = [
+      { id: 'one', targetMs: range(3, 5, { min: 1, max: 1 }) },
+      { id: 'two', targetMs: range(0, 50, { min: 2, max: 2 }), last: t('last', 4) },
+      { id: 'fixed', targetMs: 5 * 60_000 },
+    ];
+    const run = (locks, options) => {
+      const { kept, lost } = keepLocked(locks, sections, { classMs: 50 * 60_000, ...options });
+      return [...kept.map((l) => l.track.uri), ...lost.map((l) => `${l.track.uri}:${l.why}`)].join();
+    };
+    assert(run([lock('one', t('a', 4)), lock('two', t('b', 3)), lock('fixed', t('c', 5))]) === 'a,b,c', 'a song that fits was let go');
+    assert(run([lock('gone', t('a', 4)), lock('one', t('b', 4))], { taken: new Set(['b']) }) === 'a:section,b:taken', 'wrong reasons');
+    assert(run([lock('one', t('a', 6)), lock('one', t('b', 2)), lock('fixed', t('c', 6))]) === 'a:room,b:room,c:room', 'a song of the wrong length was kept');
+    assert(run([lock('two', t('a', 3)), lock('two', t('b', 3))]) === 'a,b:room', 'too many songs, or the last one was not counted');
+    assert(run([lock('one', t('a', 4)), lock('two', t('b', 3))], { classMs: 10 * 60_000 }) === 'a,b:room', 'locked songs longer than class');
   },
 };
 

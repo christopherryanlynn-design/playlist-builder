@@ -152,6 +152,42 @@ function expected({ targetMs, pool }, fadeMs) {
 const add = (list) => list.reduce((a, b) => a + b, 0);
 
 /**
+ * Which locked songs a new class can keep. `locks`: [{ id, index, track }], the section each is in and its place there.
+ * `sections`: [{ id, targetMs, last }]. `taken`: songs already chosen elsewhere, by uri.
+ * Returns { kept, lost }, where each lost one says `why`: 'section' (it's gone), 'taken' or 'room'.
+ */
+export function keepLocked(locks, sections, { fadeMs = 0, classMs, taken = new Set() }) {
+  const kept = [];
+  const lost = [];
+  const length = (t) => t.durationMs - fadeMs;
+  const held = new Map(sections.map((s) => [s.id, s.last ? [s.last] : []]));
+  for (const lock of locks) {
+    const { track } = lock;
+    const section = sections.find((s) => s.id === lock.id);
+    const why = () => {
+      if (!section) return 'section';
+      if (taken.has(track.uri)) return 'taken';
+      if (track.durationMs <= 3 * fadeMs) return 'room';
+      const songs = [...held.get(section.id), track];
+      const lengthMs = add(songs.map(length));
+      const { targetMs } = section;
+      const most = isRange(targetMs) ? targetMs.max + CLASS_TOLERANCE_MS : targetMs + SECTION_TOLERANCE_MS;
+      const { count } = targetMs;
+      // A full section can't be topped up, so it has to be long enough already.
+      if (lengthMs > most || (count && (songs.length > count.max || (songs.length === count.max && lengthMs < targetMs.min - fadeMs - CLASS_TOLERANCE_MS)))) return 'room';
+      return add([...held.values()].flat().map(length)) + length(track) > classMs + CLASS_TOLERANCE_MS ? 'room' : '';
+    };
+    const reason = why();
+    if (reason) lost.push({ ...lock, why: reason });
+    else {
+      kept.push(lock);
+      held.get(section.id).push(track);
+    }
+  }
+  return { kept, lost };
+}
+
+/**
  * How far each section, and the class end, is from plan. A fixed section is judged by when it ends,
  * so small misses never add up. A range is judged by its own length, and what follows starts afresh.
  */
