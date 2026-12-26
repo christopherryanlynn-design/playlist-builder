@@ -6,6 +6,7 @@
   --card: #ffffff;
   --accent: #0f5c6e;
   --warn: #8a3b12;
+  --rail: 0px;
   --s0: #c9782b; --s1: #0f5c6e; --s2: #6a7fb5; --s3: #8a4f7d; --s4: #4f8a5b; --s5: #a34848;
 }
 * { box-sizing: border-box; }
@@ -61,7 +62,7 @@ input[type=number] { width: 5.2em; }
 }
 /* With room to spare, the panel outgrows the page so a whole class shows at once, read down each column. */
 @media (min-width: 1000px) {
-  #past { width: min(100vw - 64px, 1300px); margin-left: 50%; transform: translateX(-50%); }
+  #past { width: min(100vw - var(--rail) - 64px, 1300px); margin-left: 50%; transform: translateX(-50%); }
   #past-songs { columns: 380px; column-gap: 16px; }
   #past-songs li { break-inside: avoid; grid-template-columns: 3.7em minmax(0, 1fr) auto; }
   #past-songs select { width: 3.2em; padding-inline: 6px; }
@@ -138,18 +139,26 @@ summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
 #chat-open { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 2px 10px rgb(28 37 48 / .2); color: var(--accent); font-weight: 600; }
 #chat { position: fixed; inset: auto 16px 16px auto; margin: 0; width: min(380px, calc(100vw - 32px)); max-height: min(560px, calc(100dvh - 32px)); padding: 14px; flex-direction: column; gap: 10px; background: var(--page); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 30px rgb(28 37 48 / .25); }
 #chat[open] { display: flex; }
-#chat h2 { margin: 0; }
-#chat-back { padding-left: 0; }
+/* Pinned: a full-height rail, and the page moves over so nothing is under it. feedback.js pins only at 1100px or wider. */
+:root.pinned { --rail: 380px; padding-right: var(--rail); }
+.pinned #chat { inset: 0 0 0 auto; width: var(--rail); height: 100dvh; max-height: none; border-width: 0 0 0 1px; border-radius: 0; box-shadow: none; }
+.pinned #chat-threads { flex: 1; }
+#chat-head { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; }
+#chat h2 { flex: 1; margin: 0; overflow-wrap: anywhere; }
+/* In a thread the name gets its own line under the buttons, with the ticket number under it. */
+#chat-back { margin-right: auto; padding-left: 0; }
+#chat-back:not([hidden]) ~ h2 { order: 1; flex-basis: 100%; }
+#chat-ref { order: 2; flex-basis: 100%; }
+#chat-ref, #chat-list small { font-size: .85rem; color: var(--soft); }
 #chat-signin p { margin: 0 0 10px; }
 #chat-threads { min-height: 0; overflow-y: auto; }
 #chat-list { list-style: none; margin: 10px 0 0; padding: 0; }
 #chat-list button { display: block; width: 100%; margin-top: 8px; text-align: left; }
-#chat-list b, #chat-list small { display: block; }
+#chat-list b, #chat-list small { display: block; overflow-wrap: anywhere; }
 #chat-list .new { border-color: var(--ink); }
 #chat-list .new small { font-weight: 700; }
 #chat-state { margin: 0 0 8px; }
 #chat-state:empty, #chat-list-status:empty { display: none; }
-#chat-list span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 #chat-log p { margin: 0; padding: 9px 12px; max-width: 88%; border-radius: 10px; overflow-wrap: anywhere; white-space: pre-line; }
 #chat-log .them { align-self: flex-start; background: var(--card); border: 1px solid var(--line); }

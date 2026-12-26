@@ -8,6 +8,8 @@ import { accessToken, isSignedIn, signIn } from './spotify.js';
 const ENDPOINT = 'https://catseye.taildbb43c.ts.net/ask/playlist';
 const DRAFT = 'pb.feedback';
 const SEEN = 'pb.seen';
+const PIN = 'pb.pin'; // 'open' or 'closed' when she's pinned the window to the side, else nothing
+const ROOM = matchMedia('(min-width: 1100px)'); // wide enough for the page and the rail side by side
 const READ_MS = 20_000;
 const NOT_LOADED = 'Your messages couldn’t be loaded. You can still send a new one.';
 const HELLO = 'What went wrong, or what would make this better?';
@@ -32,6 +34,8 @@ const read = (store, key, empty) => {
     return empty;
   }
 };
+const nameOf = (t) => t?.title || 'Your message';
+const stateOf = (t) => (t.done ? '✓ Done' : 'Open');
 const find = (id) => threads.find((t) => t.report === id);
 /** Ticket -> how many replies she has seen there. */
 const seen = () => read(localStorage, SEEN, {});
@@ -64,6 +68,7 @@ async function readThreads() {
   }
   $('chat-list-status').textContent = problem || (threads.length ? '' : 'Nothing sent yet.');
   if (!$('chat-threads').hidden) renderList();
+  else if (!$('chat-form').hidden) label();
 }
 /** Ticket or '' -> words typed there and not sent yet. */
 const drafts = () => read(sessionStorage, DRAFT, {});
@@ -82,7 +87,7 @@ function bubble(text, who) {
 function showList() {
   shots.set(open, shot);
   $('chat-threads').hidden = false;
-  $('chat-log').hidden = $('chat-form').hidden = $('chat-back').hidden = true;
+  $('chat-log').hidden = $('chat-form').hidden = $('chat-back').hidden = $('chat-ref').hidden = true;
   $('chat-title').textContent = 'Feedback';
   renderList();
   readThreads();
@@ -94,8 +99,8 @@ function renderList() {
     const button = document.createElement('button');
     const day = new Date(t.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     const isNew = replies(t) > (had[t.report] ?? 0);
-    const note = [t.done ? '✓ Done' : 'Open', isNew && 'New reply', day].filter(Boolean).join(' · ');
-    for (const [tag, text] of [['b', unbroken(t.report)], ['span', t.title], ['small', note]]) {
+    const note = [unbroken(t.report), stateOf(t), isNew && 'New reply', day].filter(Boolean).join(' · ');
+    for (const [tag, text] of [['b', nameOf(t)], ['small', note]]) {
       button.append(Object.assign(document.createElement(tag), { textContent: text }));
     }
     button.classList.toggle('new', isNew);
@@ -124,11 +129,14 @@ function showThread(id) {
   $('chat-text').focus();
 }
 
-/** Says which ticket the next message goes to. */
+/** Says which ticket the next message goes to: its name, with the number in small print. */
 function label() {
-  $('chat-title').textContent = open ? unbroken(open) : 'Feedback';
-  $('chat-state').textContent = find(open)?.done ? 'This one is marked done. Writing here opens it again.' : '';
-  $('chat-note').textContent = open ? `Adds to ${unbroken(open)}.` : 'Your class setup is sent too.';
+  const thread = find(open);
+  $('chat-title').textContent = open ? nameOf(thread) : 'New message';
+  $('chat-ref').hidden = !open;
+  $('chat-ref').textContent = [unbroken(open), thread && stateOf(thread)].filter(Boolean).join(' · ');
+  $('chat-state').textContent = thread?.done ? 'This one is marked done. Writing here opens it again.' : '';
+  $('chat-note').textContent = open ? 'Adds to this ticket.' : 'Your class setup is sent too.';
   $('chat-back').hidden = false;
 }
 
@@ -136,13 +144,48 @@ function label() {
 export function refreshFeedback() {
   $('chat-open').hidden = !endpoint || $('chat').open;
   $('chat-open').textContent = isSignedIn() ? 'Feedback' : 'Feedback (not signed in)';
+  if (localStorage.getItem(PIN) === 'open' && ROOM.matches && isSignedIn() && !$('chat').open && endpoint) {
+    const at = document.activeElement;
+    openChat(); // it was on show at the side last time
+    at?.focus?.();
+    if (document.activeElement !== at) document.activeElement?.blur();
+  }
+  layOut();
   if ($('chat').open && !isSignedIn() && !$('chat-send').disabled) showSignIn();
+}
+
+/** Pinned, the window is a rail down the right side. Without room for one, it floats as usual. */
+function layOut() {
+  const pinned = Boolean(localStorage.getItem(PIN));
+  document.documentElement.classList.toggle('pinned', pinned && ROOM.matches && $('chat').open);
+  $('chat-pin').hidden = !ROOM.matches;
+  $('chat-pin').textContent = pinned ? 'Unpin' : 'Pin to side';
+}
+function togglePin() {
+  if (localStorage.getItem(PIN)) localStorage.removeItem(PIN);
+  else localStorage.setItem(PIN, 'open');
+  layOut();
+}
+
+function openChat() {
+  $('chat').show();
+  if (localStorage.getItem(PIN)) localStorage.setItem(PIN, 'open');
+  refreshFeedback();
+  if ($('chat-send').disabled) return; // still sending: leave it on show
+  if (!isSignedIn()) return $('chat-signin-go').focus();
+  shots.set(open, shot);
+  // Go back to unsent words. Otherwise start from the list, so a new problem gets its own ticket.
+  if ($('chat-text').value.trim() || shot) showThread(open);
+  else {
+    showList();
+    $('chat-new').focus();
+  }
 }
 
 /** Nothing can be sent until Spotify can say who it's from. Unsent words wait in the drafts. */
 function showSignIn() {
   $('chat-title').textContent = 'Feedback';
-  $('chat-threads').hidden = $('chat-log').hidden = $('chat-form').hidden = $('chat-back').hidden = true;
+  $('chat-threads').hidden = $('chat-log').hidden = $('chat-form').hidden = $('chat-back').hidden = $('chat-ref').hidden = true;
   $('chat-signin').hidden = false;
 }
 
@@ -225,6 +268,7 @@ async function send(e) {
         box.value = RETRY;
         problem = 'Press Send to try the screenshot again, or remove it.';
       } else setShot('');
+      if (!thread) readThreads(); // the server gave it a short name
     } else {
       if (status === 404 && open) { // that ticket is gone: the next try is a new one
         saveDraft(open, '');
@@ -251,28 +295,21 @@ export function setUpFeedback(describe, address = ENDPOINT) {
   localStorage.removeItem('pb.threads'); // the copies kept here before tickets could be read
   const box = $('chat-text');
   box.oninput = () => saveDraft(open, box.value);
-  $('chat-open').onclick = () => {
-    $('chat').show();
-    refreshFeedback();
-    if ($('chat-send').disabled) return; // still sending: leave it on show
-    if (!isSignedIn()) return $('chat-signin-go').focus();
-    shots.set(open, shot);
-    // Go back to unsent words. Otherwise start from the list, so a new problem gets its own ticket.
-    if (box.value.trim() || shot) showThread(open);
-    else {
-      showList();
-      $('chat-new').focus();
-    }
-  };
+  $('chat-open').onclick = openChat;
+  $('chat-pin').onclick = togglePin;
+  ROOM.onchange = layOut;
   $('chat-signin-go').onclick = signIn;
   $('chat-new').onclick = () => showThread('');
   $('chat-back').onclick = () => {
     showList();
     ($('chat-list').querySelector(`[data-id="${CSS.escape(open)}"]`) ?? $('chat-new')).focus();
   };
-  const close = () => $('chat').close();
+  const close = () => {
+    if (localStorage.getItem(PIN)) localStorage.setItem(PIN, 'closed'); // reopens at the side, but not by itself
+    $('chat').close();
+  };
   $('chat-close').onclick = close;
-  $('chat').onkeydown = (e) => { if (e.key === 'Escape') close(); };
+  $('chat').onkeydown = (e) => { if (e.key === 'Escape' && !document.documentElement.classList.contains('pinned')) close(); };
   $('chat').onclose = () => {
     refreshFeedback();
     $('chat-open').focus();

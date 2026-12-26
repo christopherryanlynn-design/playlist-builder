@@ -61,11 +61,13 @@ With the app running, open http://127.0.0.1:8888/tests.html.
 
 ## Feedback window
 
-The **Feedback** button is always there. When you're not signed in, it says so and asks you to sign in with Spotify first. Send or Shift+Enter sends a message; Enter starts a new line. Each new message is logged as a ticket and answered with its number, sometimes with one question. Each ticket is its own thread: open it from the list to add more to that ticket. The list shows whether each ticket is open or done, and any reply. It's read from Task Master each time, so it's the same in every browser. A comment on the ticket shows up as a reply only if it starts with `Reply:`. Along with the message goes the class setup (section names and times, the timing result, any error showing) and the browser version, but no playlists or songs. **Add a screenshot of the current page** (**Add a screenshot** on a phone) also attaches a picture of the page, which does show playlist and song names; it's shown before it's sent.
+The **Feedback** button is always there. When you're not signed in, it says so and asks you to sign in with Spotify first. Send or Shift+Enter sends a message; Enter starts a new line. Each new message is logged as a ticket and answered with its number, sometimes with one question. Each ticket is its own thread, shown by a short name with its number in small print under it: open it from the list to add more to that ticket. The list shows whether each ticket is open or done, and any reply. It's read from Task Master each time, so it's the same in every browser. A comment on the ticket shows up as a reply only if it starts with `Reply:`. Along with the message goes the class setup (section names and times, the timing result, any error showing) and the browser version, but no playlists or songs. **Add a screenshot of the current page** (**Add a screenshot** on a phone) also attaches a picture of the page, which does show playlist and song names; it's shown before it's sent.
 
 It proves who is writing by sending the Spotify sign-in to the household server, which checks it with Spotify and doesn't keep it. The server side is `rosie/playlistfeedback.py` in the private household-bot repo.
 
 The address is `ENDPOINT` in `web/feedback.js`, and must match the one in `connect-src` in `web/index.html`. With `ENDPOINT` empty, the button stays hidden.
+
+**Pin to side** keeps the window open down the right side, and the page moves over to make room. The browser remembers it. It needs a window at least 1100 pixels wide; in a narrower one the window floats in the corner.
 
 ## Know before you use it
 
