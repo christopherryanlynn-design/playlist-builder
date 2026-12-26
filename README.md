@@ -48,7 +48,7 @@ With the app running, open http://127.0.0.1:8888/tests.html.
 
 ## Feedback window
 
-Signed-in people get a **Feedback** button. Send or Shift+Enter sends a message; Enter starts a new line. Each message is logged as a ticket and answered with its number, sometimes with one question. Along with the message goes the class setup (section names and times, the timing result, any error showing) and the browser version, but no playlists or songs. **Add a screenshot of the current page** (**Add a screenshot** on a phone) also attaches a picture of the page, which does show playlist and song names; it's shown before it's sent.
+Signed-in people get a **Feedback** button. Send or Shift+Enter sends a message; Enter starts a new line. Each new message is logged as a ticket and answered with its number, sometimes with one question. Each ticket is its own thread: open it from the list to add more to that ticket. The list holds the last 50 threads sent from that browser. It doesn't show a ticket's progress or anyone else's comments. Along with the message goes the class setup (section names and times, the timing result, any error showing) and the browser version, but no playlists or songs. **Add a screenshot of the current page** (**Add a screenshot** on a phone) also attaches a picture of the page, which does show playlist and song names; it's shown before it's sent.
 
 It proves who is writing by sending the Spotify sign-in to the household server, which checks it with Spotify and doesn't keep it. The server side is `rosie/playlistfeedback.py` in the private household-bot repo.
 
