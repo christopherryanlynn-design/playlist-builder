@@ -157,6 +157,10 @@ summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
 #chat-list b, #chat-list small { display: block; overflow-wrap: anywhere; }
 #chat-list .new { border-color: var(--ink); }
 #chat-list .new small { font-weight: 700; }
+#chat-list span { display: block; margin-top: 4px; font-size: .9rem; overflow-wrap: anywhere; }
+#chat-todo { margin: 0 0 8px; padding: 9px 12px; border: 1px solid var(--accent); border-left-width: 5px; border-radius: 8px; background: var(--card); }
+#chat-todo p { margin: 2px 0 0; overflow-wrap: anywhere; }
+#chat-todo .hint { font-size: .9rem; }
 #chat-state { margin: 0 0 8px; }
 #chat-state:empty, #chat-list-status:empty { display: none; }
 #chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }

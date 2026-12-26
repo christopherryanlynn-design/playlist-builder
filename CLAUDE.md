@@ -25,4 +25,8 @@ to run and test it. Keep it current when those change.
 
 - Run it without opening a browser: `python3 serve.py --no-browser`. Then load
   http://127.0.0.1:8888/tests.html, in headless Chromium if there's no screen.
+- When a feedback ticket can't close until the person who sent it does something,
+  add a comment to it starting `Your turn:`, saying in a sentence or two what to
+  do and what closes it. The Feedback window shows it to them. A working note
+  doesn't, so without it the ticket just looks open.
 - A push to `main` publishes the live site, so work on a branch.
