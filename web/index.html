@@ -202,10 +202,12 @@
 
   <button id="chat-open" hidden>Feedback</button>
   <dialog id="chat" aria-labelledby="chat-title">
-    <div class="row between">
+    <div id="chat-head">
       <button id="chat-back" class="quiet" hidden>‹ All messages</button>
       <h2 id="chat-title">Feedback</h2>
+      <button id="chat-pin" class="quiet">Pin to side</button>
       <button id="chat-close" class="icon quiet" aria-label="Close feedback">✕</button>
+      <small id="chat-ref" hidden></small>
     </div>
     <div id="chat-signin" hidden>
       <p><b>You’re not signed in.</b> Sign in with Spotify to send feedback, so we know who it’s from and can reply.</p>
