@@ -1,6 +1,6 @@
 // Finds songs for a class made only of new ones: nothing from the playlists she says not to repeat.
 // It looks up song ideas for a style, then other songs by the artists in her own classes.
-// `search(text)` returns songs as { uri, name, artist, durationMs }; artists are joined with ', '.
+// `search(text)` returns songs as { uri, name, artists: [name], durationMs }, main artist first.
 import { shuffle } from './fit.js';
 
 const AT_ONCE = 4; // searches at a time
@@ -11,7 +11,7 @@ const SHORT_MS = 5 * 60_000; // a section this short is usually one song, which 
 const plain = (text) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 /** A song's title without what only marks a version: "Song (feat. X) - 2011 Remaster" is "song". */
 export const titleOf = (name) => plain(name.replace(/\s-\s.*$/, '').replace(/\([^)]*\)|\[[^\]]*\]/g, '')) || plain(name) || name;
-const artistsOf = (track) => track.artist.split(', ').map((a) => plain(a) || a);
+const artistsOf = (track) => track.artists.map((a) => plain(a) || a);
 
 /** Songs already spoken for. The same song can be on Spotify many times, so it goes by title and artist, not address. */
 export class Used {
@@ -41,7 +41,7 @@ export function artistsFrom(classes) {
     let section;
     tracks.forEach((track, i) => {
       section = marks.get(i) ?? section;
-      const [artist] = track.artist.split(', ');
+      const [artist] = track.artists;
       if (!artist) return;
       all.add(artist);
       if (section === undefined) return;

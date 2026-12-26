@@ -37,7 +37,7 @@ const find = (id) => threads.find((t) => t.report === id);
 const seen = () => read(localStorage, SEEN, {});
 const replies = (t) => t.messages.filter((m) => m.reply).length;
 
-/** Posts to the household server. Also carries the style prompt (see findFresh in app.js). */
+/** Posts to the household server. Also carries the style prompt (see styleIdeas in app.js). */
 export async function ask(body, ms) {
   const res = await fetch(endpoint, {
     method: 'POST',

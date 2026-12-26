@@ -326,18 +326,30 @@ const tests = {
   },
 
   'another version of a song is a repeat, a cover or a different song is not'() {
-    const used = new Used([{ name: 'Déjà Vu (feat. JAY-Z)', artist: 'Beyoncé, JAY-Z' }, { name: '愛', artist: '林' }, { name: '(Untitled)', artist: 'X' }]);
+    const used = new Used([{ name: 'Déjà Vu (feat. JAY-Z)', artists: ['Beyoncé', 'JAY-Z'] }, { name: '愛', artists: ['林'] }, { name: '(Untitled)', artists: ['X'] }]);
     for (const [name, artist, expected] of [['Deja Vu - 2011 Remaster', 'Beyoncé', true], ['Déjà vu [Live]', 'JAY-Z, Beyoncé', true], ['Deja Vu', 'Olivia Rodrigo', false],
       ['Halo', 'Beyoncé', false], ['愛', '林', true], ['愛情', '林', false], ['(Other)', 'X', false]]) {
-      assert(used.has({ name, artist }) === expected, `${name} by ${artist}`);
+      assert(used.has({ name, artists: artist.split(', ') }) === expected, `${name} by ${artist}`);
     }
     assert(titleOf('(Untitled)') === 'untitled', 'a title all in brackets keeps its words');
   },
 
   'artists are sorted by the section they were played in'() {
-    const tracks = ['A, Z', 'B', 'C', 'A'].map((artist, i) => ({ name: `${i}`, artist }));
-    const { all, bySection } = artistsFrom([{ tracks, starts: [[1, 'warm'], [3, 'cool']] }, { tracks: [{ name: 'n', artist: 'D' }], starts: [] }]);
+    const tracks = [['A', 'Z'], ['B'], ['C'], ['A']].map((artists, i) => ({ name: `${i}`, artists }));
+    const { all, bySection } = artistsFrom([{ tracks, starts: [[1, 'warm'], [3, 'cool']] }, { tracks: [{ name: 'n', artists: ['D'] }], starts: [] }]);
     assert(all.join() === 'A,B,C,D' && bySection.get('warm').join() === 'B,C' && bySection.get('cool').join() === 'A' && bySection.size === 2, 'wrong sections');
+  },
+
+  async 'an artist with a comma in the name is one artist'() {
+    const by = (id, name, ...artists) => toTracks([{ item: { type: 'track', uri: id, name, artists: artists.map((a) => ({ name: a })), duration_ms: 200_000 } }])[0];
+    const { all } = artistsFrom([{ tracks: [by('1', 'September', 'Earth, Wind & Fire', 'The Emotions')] }]);
+    assert(all.join('|') === 'Earth, Wind & Fire', `got ${all.join('|')}`);
+    const spot = [by('2', 'Fantasy', 'Earth, Wind & Fire'), by('3', 'Old Man Gloom', 'Earth'), by('4', 'EARFQUAKE', 'Tyler, The Creator')];
+    const section = { min: 0, max: 3_000_000, songs: 1, ideas: [], artists: [] };
+    const pools = await findNew([{ ...section, ideas: [{ song: 'Earfquake', artist: 'Tyler, The Creator' }] }], new Used(), async () => spot);
+    assert(pools[0].pool.map((t) => t.uri).join() === '4', 'the idea was dropped');
+    const theirs = await findNew([{ ...section, artists: all }], new Used(), async () => spot);
+    assert(theirs[0].pool.map((t) => t.uri).join() === '2', 'songs by a different artist');
   },
 
   async 'new songs are never repeats, never twice, and short sections get songs that fit'() {
@@ -348,10 +360,10 @@ const tests = {
       await null;
       running--;
       const artist = /artist:"(.*)"/.exec(text)?.[1] ?? text.split(' ').at(-1);
-      return [...Array.from({ length: 10 }, (_, i) => ({ uri: `${artist}${i}`, name: `Song ${artist}${i}`, artist, durationMs: i === 9 ? 100_000 : 200_000 + i })),
-        { uri: 'k', name: 'Karaoke', artist: 'Someone else', durationMs: 100_000 }];
+      return [...Array.from({ length: 10 }, (_, i) => ({ uri: `${artist}${i}`, name: `Song ${artist}${i}`, artists: [artist], durationMs: i === 9 ? 100_000 : 200_000 + i })),
+        { uri: 'k', name: 'Karaoke', artists: ['Someone else'], durationMs: 100_000 }];
     };
-    const used = new Used([{ name: 'Song A9 - Live', artist: 'A' }, { name: 'Song Idea1', artist: 'Idea' }]);
+    const used = new Used([{ name: 'Song A9 - Live', artists: ['A'] }, { name: 'Song Idea1', artists: ['Idea'] }]);
     const artists = ['A', 'B', 'C', 'D', 'E'];
     const [short, long] = await findNew([
       { min: 90_000, max: 120_000, songs: 0, ideas: [], artists },
@@ -361,7 +373,7 @@ const tests = {
     assert(short.pool.filter((t) => t.durationMs === 100_000).length >= 3, 'too few songs short enough');
     assert(new Set(found.map((t) => t.uri)).size === found.length, 'a song twice');
     assert(!found.some((t) => used.has(t) || t.uri === 'k'), 'a repeat, or another artist');
-    assert(long.pool[0].uri === 'Idea2' && long.pool[1].artist === 'Idea' && long.byArtists && long.pool.length >= 9, 'ideas come first, artists fill in');
+    assert(long.pool[0].uri === 'Idea2' && long.pool[1].artists[0] === 'Idea' && long.byArtists && long.pool.length >= 9, 'ideas come first, artists fill in');
     const few = await findNew([1, 1, 1].map(() => ({ min: 0, max: 3_000_000, songs: 1, ideas: [], artists: ['A'] })), used, search);
     assert(few.every((s) => s.pool.length >= 4), 'a section was left with no songs');
     assert(most <= 4, `${most} searches at once`);

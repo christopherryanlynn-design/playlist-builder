@@ -142,6 +142,7 @@ export function toTracks(entries) {
       uri: t.uri,
       name: t.name,
       artist: (t.artists ?? []).map((a) => a.name).join(', '),
+      artists: (t.artists ?? []).map((a) => a.name), // a name can have a comma in it
       durationMs: t.duration_ms,
       url: t.external_urls?.spotify,
     });
