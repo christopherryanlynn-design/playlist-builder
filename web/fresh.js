@@ -53,29 +53,32 @@ export function artistsFrom(classes) {
 }
 
 /**
- * New songs for each section: [{ pool, byArtists }], where byArtists says some came from her artists, not the ideas.
- * A section is { min, max, songs, ideas: [{ song, artist }], artists: [name], like }: the shortest and longest it can be
+ * New songs for each section: [{ pool, byArtists, picks }], where byArtists says some came from her artists, not the ideas,
+ * and picks says which idea led to a song: uri -> { at, idea }, its place in `ideas`, and the idea itself if this is that very song.
+ * A section is { min, max, songs, ideas: [{ song, artist }], artists: [name], like, vibe }: the shortest and longest it can be
  * in ms, the most songs it can have (0 if not set), where to look, best first,
- * and what its songs should be like, if it has its own.
+ * what its songs should be like, if it has its own, and whether it has a vibe, which only the ideas are chosen for.
  */
 export async function findNew(sections, used, search, { rng = Math.random, onSection = () => {} } = {}) {
   const taken = new Used();
   taken.titles = new Map(used.titles);
   const out = [];
-  for (const [i, { min, max, songs, ideas, artists, like }] of sections.entries()) {
+  for (const [i, { min, max, songs, ideas, artists, like, vibe }] of sections.entries()) {
     onSection(i);
     const pool = [];
+    const picks = new Map();
     let byArtists = false;
     const oneSong = songs === 1 || (!songs && max <= SHORT_MS);
     const fits = (t) => !oneSong || (t.durationMs >= min && t.durationMs <= max);
-    const want = Math.max(8, 3 * (songs || Math.ceil(max / 210_000)));
+    const want = Math.max(8, (vibe ? 2 : 3) * (songs || Math.ceil(max / 210_000)));
     const enough = () => pool.length >= want && pool.filter(fits).length >= 3;
-    const keep = (found, most) => {
+    const keep = (found, most, onkeep = () => {}) => {
       let kept = 0;
       for (const t of found) {
         if (kept === most || taken.has(t)) continue;
         taken.add(t);
         pool.push(t);
+        onkeep(t);
         kept++;
       }
       return kept;
@@ -92,19 +95,20 @@ export async function findNew(sections, used, search, { rng = Math.random, onSec
     await lookUp(ideas, (x) => `${x.song} ${x.artist}`, (x, found) => {
       const theirs = by(x.artist, found);
       // An idea that's been played before, or isn't on Spotify, still points at an artist who suits.
-      if (!keep(theirs.filter((t) => titleOf(t.name) === titleOf(x.song)), 1)) keep(theirs, 1);
-      more.push(theirs);
+      const at = ideas.indexOf(x);
+      if (!keep(theirs.filter((t) => titleOf(t.name) === titleOf(x.song)), 1, (t) => picks.set(t.uri, { at, idea: x }))) keep(theirs, 1, (t) => picks.set(t.uri, { at }));
+      more.push({ at, theirs });
     }, () => false);
     // More by the suggested artists comes before her own, to stay in the style.
-    for (const theirs of more) if (!enough()) keep([...theirs.filter(fits), ...theirs.filter((t) => !fits(t))], 2);
+    for (const { at, theirs } of more) if (!enough()) keep([...theirs.filter(fits), ...theirs.filter((t) => !fits(t))], 2, (t) => picks.set(t.uri, { at }));
     await lookUp(artists.slice(0, MOST_ARTISTS), (x) => `artist:"${x.replaceAll('"', '')}"`, (x, found) => {
       const mixed = shuffle(by(x, found), rng);
       if (keep([...mixed.filter(fits), ...mixed.filter((t) => !fits(t))], PER_ARTIST)) byArtists = true;
     }, enough);
-    out.push({ pool, byArtists, enough, like });
+    out.push({ pool, byArtists, picks, enough, like });
   }
   // A few artists can run out before the last section. It then shares what the others found; a class uses each song once.
   // One with its own song shares only with others on that song, unless nothing at all was found for it.
   const from = (like) => out.filter((s) => like === undefined || s.like === like).flatMap((s) => s.pool);
-  return out.map(({ pool, byArtists, enough, like }) => ({ pool: enough() ? pool : [...new Set([...pool, ...(from(like).length ? from(like) : from())])], byArtists }));
+  return out.map(({ pool, byArtists, picks, enough, like }) => ({ pool: enough() ? pool : [...new Set([...pool, ...(from(like).length ? from(like) : from())])], byArtists, picks }));
 }
