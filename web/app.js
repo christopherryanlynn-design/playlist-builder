@@ -1,4 +1,4 @@
-import { CLASS_TOLERANCE_MS, fitClass, pickOverflow, splitClass, swapOne, timesFromPast } from './fit.js';
+import { CLASS_TOLERANCE_MS, fitClass, pickOverflow, shuffle, splitClass, swapOne, timesFromPast } from './fit.js';
 import * as spotify from './spotify.js';
 import { samplePlaylists } from './sample.js';
 import { refreshFeedback, setUpFeedback } from './feedback.js';
@@ -13,6 +13,8 @@ const DEFAULTS = [
   { id: 'push', name: 'Final Push', songs: 2, maxSongs: 3, playlist: '' },
   { id: 'straps', name: 'Feet in Straps', minutes: 3, max: 5, songs: 1, playlist: '' },
 ];
+const SIGNATURE = 'signature'; // the class above; every other type starts as a copy of it
+const TYPES = [{ id: SIGNATURE, name: 'Signature' }, { id: 'reset', name: 'Reset' }, { id: 'sculpt', name: 'Sculpt' }];
 const SAMPLE_PICKS = ['breath', 'warm', 'main', 'steady', 'push', 'cool'];
 const OVERFLOW_MS = 2 * MIN; // how far past its end a class can run
 const RADIO = '+radio'; // the choice in a section's list that opens the Radio steps
@@ -21,8 +23,11 @@ const $ = (id) => document.getElementById(id);
 const state = {
   sample: false,
   playlists: [],
-  sections: load(),
-  exit: loadExit(),
+  types: TYPES,
+  type: SIGNATURE,
+  sections: [], // this and the rest of a setup are filled in by openSetup
+  exit: { playlist: '', song: '' },
+  extra: { on: true, songs: 3, playlist: '' }, // '' picks from the sections' own playlists
   tracks: new Map(), // playlist id -> songs
   result: null, // { plan, ends, ..., setup, fadeMs, classMs, exit, overflow }: setup is the sections it was built from
   past: { id: '', starts: new Map(), classes: new Map() }, // the past class on show, and every class counted (see loadPast)
@@ -32,12 +37,31 @@ const state = {
   unsaved: null, // a playlist that was created but whose songs failed to save
 };
 
-function load() {
+/** Where a setting of this class type is kept. Signature has the plain names, from before there were types. */
+const keyFor = (name, type = state.type) => (type === SIGNATURE ? name : `${name}:${type}`);
+const readSaved = (key) => {
   try {
-    const saved = JSON.parse(localStorage.getItem('pb.class'));
-    if (Array.isArray(saved) && saved.length) return withIds(saved);
-  } catch { /* unreadable settings: start from the defaults */ }
-  return structuredClone(DEFAULTS);
+    return JSON.parse(localStorage.getItem(key));
+  } catch {
+    return null; // unreadable settings: start from the defaults
+  }
+};
+/** A type that has never been opened reads Signature's settings. */
+const isNewType = () => localStorage.getItem(keyFor('pb.class')) === null;
+const readSetup = (name) => readSaved(isNewType() ? name : keyFor(name));
+
+function loadTypes() {
+  const saved = readSaved('pb.types');
+  state.types = Array.isArray(saved) && saved.some((t) => t.id === SIGNATURE) ? saved : TYPES;
+  const last = localStorage.getItem('pb.type');
+  state.type = state.types.some((t) => t.id === last) ? last : SIGNATURE;
+}
+function loadSections() {
+  const saved = readSetup('pb.class');
+  if (!Array.isArray(saved) || !saved.length) return structuredClone(DEFAULTS);
+  // Times learned from Signature's past classes say nothing about another type.
+  if (isNewType()) for (const s of saved.filter((x) => x.fromPast)) for (const key of ['minutes', 'max', 'fromPast']) delete s[key];
+  return withIds(saved);
 }
 /** Setups saved before sections had ids get them here, by name where possible. */
 function withIds(sections) {
@@ -57,11 +81,9 @@ const EARLIER = 'earlier'; // counts copied before the page kept a list of class
  * Only her marks and these totals are kept; names and songs are read from Spotify each time.
  */
 function loadPast(sections) {
-  try {
-    const saved = JSON.parse(localStorage.getItem('pb.past'));
-    if (Array.isArray(saved)) return new Map(saved);
-  } catch { /* unreadable: start again */ }
-  if (!localStorage.getItem('pb.class')) return new Map();
+  const saved = readSaved(keyFor('pb.past'));
+  if (Array.isArray(saved)) return new Map(saved);
+  if (isNewType()) return new Map();
   const changed = sections.some((s) => {
     const was = DEFAULTS.find((d) => d.id === s.id);
     return was && ((s.songs || 0) !== (was.songs ?? 0) || (s.maxSongs || 0) !== (was.maxSongs ?? 0));
@@ -71,19 +93,12 @@ function loadPast(sections) {
   for (const s of sections) if (s.songs) counts[s.id] = s.maxSongs ? [s.songs, s.maxSongs] : s.songs;
   return new Map([[EARLIER, { total: 0, starts: [], counts }]]);
 }
-function loadExit() {
-  try {
-    const { playlist = '', song = '' } = JSON.parse(localStorage.getItem('pb.exit')) ?? {};
-    return { playlist, song };
-  } catch {
-    return { playlist: '', song: '' };
-  }
-}
 const remember = () => {
   if (state.sample) return;
-  localStorage.setItem('pb.class', JSON.stringify(state.sections));
-  localStorage.setItem('pb.exit', JSON.stringify(state.exit));
-  localStorage.setItem('pb.length', classMinutes());
+  localStorage.setItem(keyFor('pb.class'), JSON.stringify(state.sections));
+  localStorage.setItem(keyFor('pb.exit'), JSON.stringify(state.exit));
+  localStorage.setItem(keyFor('pb.extra'), JSON.stringify(state.extra));
+  localStorage.setItem(keyFor('pb.length'), classMinutes());
 };
 
 const clock = (ms) => {
@@ -158,10 +173,7 @@ function renderFade() {
   $('fade-title').textContent = seconds ? `Crossfade: ${seconds} seconds` : 'Crossfade: off';
   $('reminder').textContent = spotifySettings(seconds);
 }
-const classMinutes = () => {
-  const picked = document.querySelector('input[name=length]:checked').value;
-  return Number(picked === 'custom' ? $('custom').value : picked);
-};
+const classMinutes = () => Number($('length').value);
 
 // Section times are minutes, typed as 5, 1:30 or 1.5. `max` is only there when the time is a range.
 const isRange = (s) => s.max > s.minutes;
@@ -257,6 +269,17 @@ function renderExit() {
   $('exit').hidden = !$('overflow').checked;
 }
 
+function renderExtra() {
+  const { extra } = state;
+  const songs = el('input', { type: 'number', min: 1, max: 20, step: 1, value: extra.songs || '', ariaLabel: 'Number of extra songs', oninput: (e) => { extra.songs = parseCount(e.target.value); remember(); } });
+  const select = el('select', { ariaLabel: 'Playlist for extra songs', onchange: (e) => { extra.playlist = e.target.value; remember(); } },
+    el('option', { value: '', textContent: 'A mix from your sections’ playlists' }), ...playlistOptions());
+  select.value = known(extra.playlist) ? extra.playlist : '';
+  $('extra-on').checked = extra.on;
+  $('extra').replaceChildren(songs, 'songs from', select);
+  $('extra').hidden = !extra.on;
+}
+
 function renderSections() {
   $('sections').replaceChildren(...state.sections.map((section, i) => {
     const label = labelOf(section);
@@ -306,6 +329,7 @@ function renderSections() {
   }));
   renderSum();
   renderExit();
+  renderExtra();
   if (!$('past').hidden) { renderCounted(); renderPast(); }
 }
 
@@ -363,7 +387,7 @@ function findRadio(asked) {
 // She marks where each section starts and the page counts. It all stays in this browser.
 
 const EXIT = 'exit';
-const savePast = () => { if (!state.sample) localStorage.setItem('pb.past', JSON.stringify([...state.past.classes])); };
+const savePast = () => { if (!state.sample) localStorage.setItem(keyFor('pb.past'), JSON.stringify([...state.past.classes])); };
 const pastTracks = () => (state.sample ? samplePlaylists.find((p) => p.id === state.past.id)?.tracks : state.tracks.get(state.past.id)) ?? [];
 
 function openPast() {
@@ -521,10 +545,12 @@ async function build() {
   if (problem) throw new Error(problem);
   const missing = state.sections.findIndex((s) => !known(s.playlist));
   if (missing >= 0) throw new Error(`Choose a playlist for ${labelOf(state.sections[missing])}.`);
+  if (state.extra.on && !(state.extra.songs >= 1 && state.extra.songs <= 20)) throw new Error('Choose from 1 to 20 extra songs.');
+  const { sections } = state;
   const setup = [];
   const ms = (minutes) => Math.round(minutes * MIN);
   const classMs = ms(classMinutes());
-  for (const s of state.sections) {
+  for (const s of sections) {
     const pool = await tracksFor(s.playlist);
     const count = isCounted(s) && { count: { min: s.songs, max: mostSongs(s) } };
     const targetMs = count || isRange(s)
@@ -535,6 +561,9 @@ async function build() {
   const own = $('overflow').checked && known(state.exit.playlist);
   const exit = { pool: own ? await tracksFor(state.exit.playlist) : setup.at(-1).pool };
   exit.song = own ? exit.pool.find((t) => t.uri === state.exit.song) : undefined;
+  const extra = { songs: state.extra.on ? state.extra.songs : 0 };
+  if (extra.songs && known(state.extra.playlist)) extra.pool = await tracksFor(state.extra.playlist);
+  if (state.sections !== sections) return; // another class type was opened meanwhile
   const pinned = [...setup.map((s) => s.last), exit.song].filter(Boolean);
   const twice = pinned.find((t, i) => pinned.findIndex((o) => o.uri === t.uri) < i);
   if (twice) throw new Error(`${twice.name} is chosen in two places. Pick a different song for one of them.`);
@@ -544,8 +573,8 @@ async function build() {
   state.result = null;
   for (const t of setup.map((s) => s.last).filter(Boolean)) state.locked.add(t.uri);
   const first = setup.map((s) => ({ ...s, locked: s.last ? [{ index: Infinity, track: s.last }] : [] }));
-  setResult(fitClass(first, { fadeMs, classMs, exclude: new Set(exit.song && [exit.song.uri]) }), { setup, fadeMs, classMs, exit });
-  $('name').value = `${classMinutes()} min class, ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+  setResult(fitClass(first, { fadeMs, classMs, exclude: new Set(exit.song && [exit.song.uri]) }), { setup, fadeMs, classMs, exit, extra });
+  $('name').value = `${state.sample ? '' : `${typeName()} `}${classMinutes()} min class, ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
   $('result').hidden = false;
   $('result-title').focus();
 }
@@ -553,10 +582,11 @@ async function build() {
 /** Songs that can't be used in class: the ones swapped out, and the exit song. */
 const excluded = () => new Set([...state.removed, ...(state.result.exit.song ? [state.result.exit.song.uri] : [])]);
 
-function setResult(fit, { setup, fadeMs, classMs, exit } = state.result) {
-  const before = state.result?.overflow ?? [];
-  state.result = { ...fit, setup, fadeMs, classMs, exit };
-  state.result.overflow = overflowFor(before);
+function setResult(fit, { setup, fadeMs, classMs, exit, extra } = state.result) {
+  const { overflow = [], extras = [] } = state.result ?? {};
+  state.result = { ...fit, setup, fadeMs, classMs, exit, extra };
+  state.result.overflow = overflowFor(overflow);
+  state.result.extras = extrasFor(extras);
   state.unsaved = null;
   $('saved').textContent = '';
   renderResult();
@@ -574,8 +604,43 @@ function overflowFor(before = []) {
   return pickOverflow(plan, exit.pool, needMs, { fadeMs, exclude: state.removed });
 }
 
+/**
+ * Spare songs that play after the exit song, [{ track, name }]: the ones there already if they still work,
+ * topped up with new ones. A mix goes round the sections of several songs, longest first; `name` is the section.
+ */
+function extrasFor(before = []) {
+  const { plan, setup, ends, extra, overflow, fadeMs } = state.result;
+  const used = new Set([...plan.flat(), ...overflow].map((t) => t.uri));
+  const free = (t) => !used.has(t.uri) && !state.removed.has(t.uri) && t.durationMs > 3 * fadeMs;
+  const extras = before.filter((e) => free(e.track)).slice(0, extra.songs);
+  for (const e of extras) used.add(e.track.uri);
+  const several = setup.map((_, i) => i).filter((i) => plan[i].length > 1);
+  const from = extra.pool ? [{ pool: extra.pool }]
+    : (several.length ? several : setup.map((_, i) => i)).sort((a, b) => ends[b].lengthMs - ends[a].lengthMs).map((i) => setup[i]);
+  const pools = from.map(({ name, pool }) => ({ name, pool: shuffle(pool) }));
+  while (extras.length < extra.songs) {
+    // The section with the fewest extras is next, so swapping one out replaces it from the same section.
+    const next = pools.map((p) => ({ ...p, track: p.pool.find(free), has: extras.filter((e) => e.name === p.name).length }))
+      .filter((p) => p.track).sort((a, b) => a.has - b.has)[0];
+    if (!next) break;
+    extras.push({ track: next.track, name: extra.pool ? '' : next.name });
+    used.add(next.track.uri);
+  }
+  return extras;
+}
+
+function swapExtra(old) {
+  state.removed.add(old.uri);
+  state.result.extras = extrasFor(state.result.extras);
+  state.unsaved = null;
+  $('saved').textContent = '';
+  renderResult();
+  say(`Swapped out ${old.name}. Class itself stayed the same.`);
+}
+
 function changeOverflow() {
   state.result.overflow = overflowFor();
+  state.result.extras = extrasFor(state.result.extras);
   state.unsaved = null;
   $('saved').textContent = '';
   renderResult();
@@ -620,12 +685,13 @@ function swap(sectionIndex, trackIndex) {
   }
 }
 
+/** `start` is left out for a song with no set time. */
 function songRow(track, start, ...buttons) {
   const name = track.url?.startsWith('https://open.spotify.com/')
     ? el('a', { href: track.url, target: '_blank', rel: 'noopener', textContent: track.name })
     : track.name;
   return el('li', {},
-    el('span', { className: 'time', textContent: clock(start) }),
+    el('span', { className: 'time', textContent: start === undefined ? '' : clock(start) }),
     el('span', { className: 'song' }, name, el('small', { textContent: `${track.artist} · ${clock(track.durationMs)}` })),
     ...buttons);
 }
@@ -642,6 +708,18 @@ function overflowGroup(tracks, at) {
     el('ul', {}, ...rows));
 }
 
+function extrasGroup(extras) {
+  const rows = extras.map(({ track, name }) => {
+    const row = songRow(track, undefined, el('button', { className: 'swap-only', textContent: 'Swap', ariaLabel: `Swap ${track.name}`, onclick: () => { swapExtra(track); $('result-title').focus(); } }));
+    if (name) row.querySelector('.song small').append(` · from ${name}`);
+    return row;
+  });
+  const short = extras.length < state.result.extra.songs;
+  return el('div', { className: 'group', style: { '--c': 'var(--soft)' } },
+    el('h3', {}, 'Extra songs', el('small', { className: short ? 'off' : '', textContent: short ? `only ${showSongs(extras.length)} left to use` : 'in case a section needs one more' })),
+    el('ul', {}, ...rows));
+}
+
 /** A range shows its length, since that's what the studio sets; a fixed section shows when it ends. */
 function sectionNote({ actualMs, lengthMs, offMs, songsOff }, { targetMs }, tracks) {
   if (!targetMs.max) return `ends ${clock(actualMs)}, ${offBy(offMs)}`;
@@ -655,7 +733,7 @@ function sectionNote({ actualMs, lengthMs, offMs, songsOff }, { targetMs }, trac
 }
 
 function renderResult() {
-  const { plan, setup, fadeMs, ends, ok, totalMs, offMs, overflow } = state.result;
+  const { plan, setup, fadeMs, ends, ok, totalMs, offMs, overflow, extra, extras } = state.result;
   $('result-title').textContent = `${clock(totalMs)}, ${offBy(offMs)}`;
   $('result-title').classList.toggle('off', Math.abs(offMs) > CLASS_TOLERANCE_MS);
   $('result-note').textContent = ok
@@ -686,6 +764,7 @@ function renderResult() {
       el('ul', {}, ...rows));
   });
   if ($('overflow').checked && totalMs) groups.push(overflowGroup(overflow, totalMs - fadeMs));
+  if (extra.songs && totalMs) groups.push(extrasGroup(extras));
   $('timeline').replaceChildren(...bars);
   $('tracks').replaceChildren(...groups);
   const saveButton = $('save').querySelector('button');
@@ -694,13 +773,13 @@ function renderResult() {
 }
 
 async function save() {
-  const { plan, setup, fadeMs, totalMs, overflow } = state.result;
+  const { plan, setup, fadeMs, totalMs, overflow, extras } = state.result;
   const fade = fadeMs ? `${fadeMs / 1000} second crossfade` : 'no crossfade';
-  const uris = [...plan.flat(), ...overflow].map((t) => t.uri);
-  const extra = overflow.length ? ', then the exit song' : '';
+  const uris = [...plan.flat(), ...overflow, ...extras.map((e) => e.track)].map((t) => t.uri);
+  const after = [overflow.length && 'the exit song', extras.length && `${extras.length} extra ${extras.length === 1 ? 'song' : 'songs'}`].filter(Boolean).join(' and ');
   // If songs failed to save last time, finish that playlist instead of making a second one.
   state.unsaved ??= {
-    playlist: await spotify.createPlaylist($('name').value.trim(), `${clock(totalMs)}: ${setup.map((s) => s.name).join(', ')}${extra}. Timed for ${fade}.`),
+    playlist: await spotify.createPlaylist($('name').value.trim(), `${clock(totalMs)}: ${setup.map((s) => s.name).join(', ')}${after && `, then ${after}`}. Timed for ${fade}.`),
     done: 0,
   };
   const pending = state.unsaved;
@@ -720,7 +799,7 @@ function describePage() {
   const { result } = state;
   const lines = [
     `Screen: ${$('builder').hidden ? 'welcome' : state.sample ? 'builder, made-up songs' : 'builder'}`,
-    `Class: ${classMinutes()} min, ${spotifyFade()}, ${$('overflow').checked ? 'exit song' : 'no exit song'}`,
+    `Class: ${typeName()}, ${classMinutes()} min, ${spotifyFade()}, ${$('overflow').checked ? 'exit song' : 'no exit song'}, ${state.extra.on ? state.extra.songs : 'no'} extra songs`,
     `Sections: ${state.sections.map((s) => `${labelOf(s)} ${sectionTime(s)}${known(s.playlist) ? '' : ' (no playlist)'}`).join(', ')}`,
   ];
   if (result) {
@@ -735,25 +814,71 @@ const spotifyFade = () => (fadeSeconds() ? `${fadeSeconds()} second crossfade` :
 // ---- Wiring ----
 
 async function openBuilder(sample) {
+  const playlists = sample ? samplePlaylists : await spotify.myPlaylists();
   state.sample = sample;
-  state.playlists = sample ? samplePlaylists : await spotify.myPlaylists();
-  state.sections = sample ? DEFAULTS.map((s, i) => ({ ...s, playlist: SAMPLE_PICKS[i] })) : load();
-  state.exit = sample ? { playlist: 'exit', song: '' } : loadExit();
+  state.playlists = playlists;
+  loadTypes();
+  $('types').hidden = sample;
+  openSetup();
+  show('builder');
+  if (sample) say('These are made-up songs, so nothing can be saved or played.');
+}
+
+const typeName = () => state.types.find((t) => t.id === state.type).name;
+
+/** Shows the setup kept for this class type. */
+function openSetup() {
+  const { sample } = state;
+  const isNew = !sample && state.type !== SIGNATURE && isNewType();
+  state.sections = sample ? DEFAULTS.map((s, i) => ({ ...s, playlist: SAMPLE_PICKS[i] })) : loadSections();
+  state.exit = { playlist: sample ? 'exit' : '', song: '', ...(!sample && readSetup('pb.exit')) };
+  state.extra = { on: true, songs: 3, playlist: '', ...(!sample && readSetup('pb.extra')) };
   state.result = null;
   state.past = { id: '', starts: new Map(), classes: sample ? new Map() : loadPast(state.sections) };
+  $('length').value = (!sample && Number(readSetup('pb.length'))) || 50;
   $('past').hidden = true;
   $('result').hidden = true;
-  const minutes = (!sample && Number(localStorage.getItem('pb.length'))) || 50;
   closeRadio();
-  const preset = document.querySelector(`input[name=length][value="${minutes}"]`);
-  (preset ?? document.querySelector('input[name=length][value=custom]')).checked = true;
-  if (!preset) $('custom').value = minutes;
-  $('custom-wrap').hidden = Boolean(preset);
   remember(); // keeps the section ids the counted classes refer to
   savePast();
+  renderTypes();
   renderSections();
-  show('builder');
-  say(sample ? 'These are made-up songs, so nothing can be saved or played.' : '');
+  say(isNew ? `${typeName()} starts as a copy of Signature. Change anything below, and it’s kept just for ${typeName()}.` : '');
+}
+
+function renderTypes() {
+  $('type').replaceChildren(...state.types.map((t) => el('option', { value: t.id, textContent: t.name })));
+  $('type').value = state.type;
+  $('type-remove').hidden = state.type === SIGNATURE;
+  $('type-remove').textContent = `Remove ${typeName()}`;
+  $('type-form').hidden = true;
+}
+
+function openType(id) {
+  state.type = id;
+  localStorage.setItem('pb.type', id);
+  localStorage.setItem('pb.types', JSON.stringify(state.types));
+  openSetup();
+}
+
+function addType() {
+  const name = $('type-name').value.trim();
+  if (!name) return;
+  if (state.types.some((t) => t.name.toLowerCase() === name.toLowerCase())) return say(`There’s already a class type called ${name}.`, true);
+  const type = { id: crypto.randomUUID(), name };
+  state.types = [...state.types, type];
+  openType(type.id);
+  $('type').focus();
+}
+
+function removeType() {
+  const name = typeName();
+  if (!confirm(`Remove ${name} and its setup? This can’t be undone. Your Spotify playlists aren’t affected.`)) return;
+  for (const key of ['pb.class', 'pb.exit', 'pb.extra', 'pb.length', 'pb.past']) localStorage.removeItem(keyFor(key));
+  state.types = state.types.filter((t) => t.id !== state.type);
+  openType(SIGNATURE);
+  say(`Removed ${name}.`);
+  $('type').focus();
 }
 
 $('signin').onclick = () => busy($('signin'), 'Opening Spotify…', spotify.signIn);
@@ -765,10 +890,13 @@ $('account').onclick = () => {
   if (state.sample && spotify.isSignedIn()) start();
   else show('welcome');
 };
-$('lengths').onchange = (e) => {
-  if (e.target.name === 'length') $('custom-wrap').hidden = e.target.value !== 'custom';
-  rescale();
-};
+$('type').onchange = (e) => openType(e.target.value);
+$('type-add').onclick = () => { $('type-form').hidden = false; $('type-name').value = ''; $('type-name').focus(); };
+$('type-cancel').onclick = () => { $('type-form').hidden = true; $('type-add').focus(); };
+$('type-remove').onclick = removeType;
+$('type-form').onsubmit = (e) => { e.preventDefault(); addType(); };
+$('length').onchange = rescale;
+$('extra-on').onchange = (e) => { state.extra.on = e.target.checked; remember(); renderExtra(); };
 $('fades').onchange = () => {
   localStorage.setItem('pb.fade', fadeSeconds());
   renderFade();
@@ -799,6 +927,7 @@ $('again').onclick = () => {
   say('');
   const fit = fitAround(isLocked);
   state.result.overflow = []; // new songs after class too
+  state.result.extras = [];
   setResult(fit);
 };
 $('save').onsubmit = (e) => {

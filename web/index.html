@@ -27,15 +27,23 @@
   </main>
 
   <main id="builder" hidden>
+    <section id="types" aria-labelledby="type-title">
+      <h2 id="type-title">Class type</h2>
+      <div class="row">
+        <select id="type" aria-labelledby="type-title"></select>
+        <button id="type-add" class="quiet">Add a class type</button>
+        <button id="type-remove" class="quiet"></button>
+      </div>
+      <form id="type-form" class="row" hidden>
+        <label class="grow">Name <input id="type-name" required maxlength="30"></label>
+        <button class="primary">Add</button>
+        <button type="button" id="type-cancel" class="quiet">Cancel</button>
+      </form>
+    </section>
+
     <section aria-labelledby="length-title">
       <h2 id="length-title">Class length</h2>
-      <div class="row" id="lengths">
-        <label class="choice"><input type="radio" name="length" value="45"> 45 min</label>
-        <label class="choice"><input type="radio" name="length" value="50" checked> 50 min</label>
-        <label class="choice"><input type="radio" name="length" value="60"> 60 min</label>
-        <label class="choice"><input type="radio" name="length" value="custom"> Custom</label>
-        <label id="custom-wrap" hidden><input id="custom" type="number" min="10" max="180" step="1" value="55" aria-label="Custom length in minutes"> min</label>
-      </div>
+      <label><input id="length" type="number" min="10" max="180" step="1" value="50" aria-labelledby="length-title"> min</label>
     </section>
 
     <section aria-labelledby="sections-title">
@@ -84,6 +92,8 @@
       <h2 id="exit-title">Exit song</h2>
       <label class="check"><input type="checkbox" id="overflow" checked> Play an exit song when class time is up</label>
       <div class="row" id="exit"></div>
+      <label class="check"><input type="checkbox" id="extra-on" checked> Add extra songs at the end, in case a section needs one more</label>
+      <div class="row" id="extra"></div>
     </section>
 
     <details id="fade-box">
