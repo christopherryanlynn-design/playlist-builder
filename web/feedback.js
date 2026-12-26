@@ -1,7 +1,7 @@
 // The Feedback window: sends what someone types to the household server, which logs it as a ticket.
 // Each ticket is a thread. What's typed in one is added to its ticket; a new message makes a new ticket.
 import { pictureFromFile, pictureOfPage } from './screenshot.js';
-import { accessToken, isSignedIn } from './spotify.js';
+import { accessToken, isSignedIn, signIn } from './spotify.js';
 
 // Where reports go, e.g. https://example.com/ask/playlist. Empty hides the window. The same
 // address must also be in connect-src in index.html.
@@ -131,9 +131,18 @@ function label() {
   $('chat-back').hidden = false;
 }
 
-/** Shown only when a report could be sent: there's a server, and Spotify can say who it's from. */
+/** The button is there whenever there's a server, and says so when nobody is signed in. */
 export function refreshFeedback() {
-  $('chat-open').hidden = !endpoint || !isSignedIn() || $('chat').open;
+  $('chat-open').hidden = !endpoint || $('chat').open;
+  $('chat-open').textContent = isSignedIn() ? 'Feedback' : 'Feedback (not signed in)';
+  if ($('chat').open && !isSignedIn() && !$('chat-send').disabled) showSignIn();
+}
+
+/** Nothing can be sent until Spotify can say who it's from. Unsent words wait in the drafts. */
+function showSignIn() {
+  $('chat-title').textContent = 'Feedback';
+  $('chat-threads').hidden = $('chat-log').hidden = $('chat-form').hidden = $('chat-back').hidden = true;
+  $('chat-signin').hidden = false;
 }
 
 function setShot(url) {
@@ -245,6 +254,7 @@ export function setUpFeedback(describe, address = ENDPOINT) {
     $('chat').show();
     refreshFeedback();
     if ($('chat-send').disabled) return; // still sending: leave it on show
+    if (!isSignedIn()) return $('chat-signin-go').focus();
     shots.set(open, shot);
     // Go back to unsent words. Otherwise start from the list, so a new problem gets its own ticket.
     if (box.value.trim() || shot) showThread(open);
@@ -253,6 +263,7 @@ export function setUpFeedback(describe, address = ENDPOINT) {
       $('chat-new').focus();
     }
   };
+  $('chat-signin-go').onclick = signIn;
   $('chat-new').onclick = () => showThread('');
   $('chat-back').onclick = () => {
     showList();

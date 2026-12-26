@@ -128,6 +128,7 @@ summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
 #chat[open] { display: flex; }
 #chat h2 { margin: 0; }
 #chat-back { padding-left: 0; }
+#chat-signin p { margin: 0 0 10px; }
 #chat-threads { min-height: 0; overflow-y: auto; }
 #chat-list { list-style: none; margin: 10px 0 0; padding: 0; }
 #chat-list button { display: block; width: 100%; margin-top: 8px; text-align: left; }
