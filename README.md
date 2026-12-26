@@ -10,7 +10,7 @@ A section is set by number of songs, by time, or both, and either can be a range
 - **Playlist:** any of yours. The section uses only its songs.
 - **Same as others:** songs from wherever the other sections get theirs.
 
-**Vibe** is what a section should feel like, like "slowly builds in pace and energy". An AI model picks songs for it, and they play in the order it gave them. A section on Radio needs a song, a vibe or both. A section on Playlist has no vibe, because its songs can't be put into an AI model.
+**Vibe** is what a section should feel like, like "slowly builds in pace and energy". An AI model picks songs for it, and they play in the order it gave them. **Save this vibe** keeps it as that section's usual one for the class type, in that browser only: type something else for one class, and **Use saved vibe** brings the usual one back. A section on Radio needs a song, a vibe or both. A section on Playlist has no vibe, because its songs can't be put into an AI model.
 
 **It learns what suits each section.** When you save a class, the page remembers which of the AI model's suggestions you kept in each section and which you swapped out, and tells the model next time. It keeps the last 8 of each, in that browser only, and only in the model's own words, never songs read from Spotify. **What shapes your playlist** lists them, with a button to forget them. Spotify doesn't give this app a song's BPM, so pace is the model's judgement.
 

@@ -45,7 +45,10 @@ input[type=number] { width: 5.2em; }
 #sections .source { display: flex; flex-wrap: wrap; gap: 8px; }
 #sections .like, #sections .vibe { grid-column: 1 / -1; }
 #sections .like { position: relative; }
-#sections .like label, #sections .vibe { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+#sections .like label, #sections .vibe label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+#sections .vibe .row { gap: 0 10px; margin-top: 6px; }
+#sections .vibe .hint { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+#sections .vibe .hint:empty { display: none; }
 #sections li > select, #sections .follows { grid-column: 1 / -1; margin: 0; }
 #sections input[type=text], #sections select { width: 100%; }
 .limits { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; }

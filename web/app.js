@@ -32,7 +32,7 @@ const state = {
   playlists: [],
   types: TYPES,
   type: SIGNATURE,
-  sections: [], // each has a playlist, or `like`, the song whose radio it wants ('' until she types it), or neither. `vibe` is what its songs should feel like. `picking` is Playlist chosen with no list picked yet. This and the rest of a setup are filled in by openSetup
+  sections: [], // each has a playlist, or `like`, the song whose radio it wants ('' until she types it), or neither. `vibe` is what its songs should feel like, and `savedVibe` the one she saved to use again. `picking` is Playlist chosen with no list picked yet. This and the rest of a setup are filled in by openSetup
   exit: { playlist: '', song: '' },
   extra: { on: true, songs: 3, playlist: '' }, // '' picks from the sections' songs
   tracks: new Map(), // playlist id -> songs
@@ -419,8 +419,29 @@ function renderSections() {
     const buildOnEnter = (e) => { if (e.key === 'Enter' && !e.isComposing) $('build').click(); };
     song.addEventListener('keydown', buildOnEnter); // after the list of songs has had it
     const vibe = el('input', { type: 'text', maxLength: 200, autocomplete: 'off', value: section.vibe ?? '', placeholder: 'If you like: slowly builds in pace and energy', ariaLabel: `Vibe for ${label}`,
-      oninput: (e) => { section.vibe = e.target.value || undefined; remember(); renderSources(); }, onkeydown: buildOnEnter });
-    const vibeRow = el('label', { className: 'vibe' }, 'Vibe ', vibe);
+      oninput: (e) => setVibe(e.target.value), onkeydown: buildOnEnter });
+    const setVibe = (text) => { section.vibe = text || undefined; remember(); renderSources(); showSaved(); };
+    // The usual vibe is saved apart from the one in the box, so changing it for one class doesn't lose it.
+    const savedNote = el('span', { className: 'hint', role: 'status' });
+    const keepVibe = (text) => { section.savedVibe = text; remember(); showSaved(); vibe.focus(); };
+    const saveVibe = el('button', { type: 'button', className: 'quiet', onclick: () => keepVibe(vibe.value.trim()) });
+    const useVibe = el('button', { type: 'button', className: 'quiet', textContent: 'Use saved vibe', ariaLabel: `Use saved vibe for ${label}`, onclick: () => { vibe.value = section.savedVibe; setVibe(vibe.value); vibe.focus(); } });
+    const forgetVibe = el('button', { type: 'button', className: 'quiet', textContent: 'Forget saved vibe', ariaLabel: `Forget saved vibe for ${label}`, onclick: () => keepVibe(undefined) });
+    const savedRow = el('div', { className: 'row' }, savedNote, saveVibe, useVibe, forgetVibe);
+    const showSaved = () => {
+      const { savedVibe } = section;
+      const now = vibe.value.trim();
+      const same = now === savedVibe;
+      savedNote.textContent = !savedVibe ? '' : same ? `✓ Saved for ${typeName()} classes` : `Saved for ${typeName()} classes: “${savedVibe}”`;
+      saveVibe.textContent = savedVibe ? 'Save this one instead' : 'Save this vibe';
+      saveVibe.ariaLabel = `${saveVibe.textContent} for ${label}`;
+      saveVibe.hidden = !now || same;
+      useVibe.hidden = !savedVibe || same;
+      forgetVibe.hidden = !savedVibe || Boolean(now);
+      savedRow.hidden = !now && !savedVibe;
+    };
+    showSaved();
+    const vibeRow = el('div', { className: 'vibe' }, el('label', {}, 'Vibe ', vibe), savedRow);
     const pickSong = (text) => { section.like = text; remember(); renderSources(); };
     const songRow = el('div', { className: 'like' },
       el('label', {}, 'Songs like ', song),
