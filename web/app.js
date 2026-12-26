@@ -907,8 +907,9 @@ async function readShots(files) {
       keepRead(run, got);
     }
     $('mix-status').textContent = readSummary(run);
-  } catch {
-    $('mix-status').textContent = 'That picture couldn’t be read. Check your internet connection and try again.';
+  } catch (err) {
+    console.error(err);
+    $('mix-status').textContent = 'Something went wrong reading that picture. Reload this page and try again.';
   } finally {
     $('mix-shots').disabled = $('mix-watch').disabled = false;
   }
@@ -971,8 +972,9 @@ async function watchSpotify() {
       $('mix-status').textContent = readSummary(run);
       if (run.reads.size === run.tracks.length) done();
     }
-  } catch {
-    $('mix-status').textContent = 'The times couldn’t be read. Check your internet connection and try again.';
+  } catch (err) {
+    console.error(err);
+    $('mix-status').textContent = 'Something went wrong reading the times. Reload this page and try again.';
   } finally {
     document.title = title;
     if (watching === stream) stopWatching();
@@ -1382,7 +1384,7 @@ function songRow(track, start, ...buttons) {
   const name = nameLink(track);
   return el('li', {},
     el('span', { className: 'time', textContent: start === undefined ? '' : clock(start) }),
-    el('span', { className: 'song' }, name, el('small', {}, ...(state.result.added.has(track.uri) ? [el('b', { className: 'new', textContent: 'New' }), ' '] : []), `${track.artist} · ${clock(track.durationMs)}`)),
+    el('span', { className: 'song' }, name, el('small', {}, ...(state.result?.added.has(track.uri) ? [el('b', { className: 'new', textContent: 'New' }), ' '] : []), `${track.artist} · ${clock(track.durationMs)}`)),
     ...buttons);
 }
 

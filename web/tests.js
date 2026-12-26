@@ -426,6 +426,33 @@ const tests = {
     const got = found.map((s) => s.pool.map((t) => t.name[0]).sort().join(''));
     assert(got.join() === 'ac,b,ac,abcd,abcd', got.join());
   },
+
+  async 'a mixed playlist and a past class list their songs before any class is built'() {
+    const frame = document.createElement('iframe');
+    frame.src = 'index.html';
+    document.body.append(frame);
+    try {
+      await new Promise((done) => { frame.onload = done; });
+      const $ = (id) => frame.contentDocument.getElementById(id);
+      const until = async (ready, what) => {
+        for (let i = 0; !ready(); i++) {
+          assert(i < 100, what);
+          await new Promise((done) => { setTimeout(done, 50); });
+        }
+      };
+      $('sample').click(); // made-up songs, so it works signed in or out and saves nothing
+      await until(() => !$('builder').hidden, 'the page did not open');
+      for (const [panel, songs] of [['mix', 'mix-songs'], ['past', 'past-songs']]) {
+        $(`${panel}-open`).click();
+        const list = $(`${panel}-list`);
+        list.value = samplePlaylists[1].id;
+        list.dispatchEvent(new Event('change'));
+        await until(() => $(songs).children.length === samplePlaylists[1].tracks.length, `${panel}: no songs listed`);
+      }
+    } finally {
+      frame.remove();
+    }
+  },
 };
 
 const results = await Promise.all(Object.entries(tests).map(async ([name, run]) => {
