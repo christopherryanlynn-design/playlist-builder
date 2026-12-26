@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.spotify.com https://accounts.spotify.com https://catseye.taildbb43c.ts.net/ask/playlist; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://api.spotify.com https://accounts.spotify.com https://catseye.taildbb43c.ts.net/ask/playlist; img-src 'self' data:; object-src 'none'; base-uri 'none'">
   <title>Playlist Builder</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
@@ -109,8 +109,39 @@
 
     <div class="row">
       <button id="build" class="primary">Build playlist</button>
+      <button id="mix-open" class="quiet">Time a mixed playlist</button>
     </div>
     <p id="reminder" class="hint"></p>
+
+    <div id="mix" class="panel" hidden>
+      <h3 id="mix-title" tabindex="-1">Time a mixed playlist</h3>
+      <p class="hint">For a playlist with Mix on in Spotify. It adds up how long class really runs after the transitions.</p>
+      <select id="mix-list" aria-label="Mixed playlist"></select>
+      <div id="mix-read" hidden>
+        <div class="row">
+          <button id="mix-watch" class="primary">Read times from Spotify</button>
+          <button id="mix-shots">Add screenshots</button>
+          <input id="mix-files" type="file" accept="image/*" multiple hidden>
+        </div>
+        <p id="mix-how" class="hint"></p>
+      </div>
+      <p id="mix-status" role="status"></p>
+      <div id="mix-body" hidden>
+        <div id="mix-sum">
+          <p id="mix-total" role="status"></p>
+          <p id="mix-note" class="hint"></p>
+        </div>
+        <label id="mix-end-row">Class ends after <select id="mix-end"></select></label>
+        <p class="hint">You can change any time: type 2:58, or just 258. Enter goes to the next song.</p>
+        <div class="group"><ul id="mix-songs"></ul></div>
+        <p id="mix-missing" class="hint"></p>
+      </div>
+      <div class="row">
+        <button id="mix-reload">Reload songs from Spotify</button>
+        <button id="mix-clear" class="quiet">Clear times</button>
+        <button id="mix-close" class="quiet">Close</button>
+      </div>
+    </div>
 
     <section id="result" hidden aria-labelledby="result-title">
       <h2 id="result-title" tabindex="-1"></h2>

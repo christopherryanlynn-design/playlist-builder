@@ -1,4 +1,6 @@
 import { fitClass, measure, pickOverflow, pickSubset, splitClass, swapOne, timesFromPast } from './fit.js';
+import { neighbours, parsePlayed, timeMix } from './mix.js';
+import { matchTimes } from './read.js';
 import { toTracks } from './spotify.js';
 import { samplePlaylists } from './sample.js';
 
@@ -276,6 +278,34 @@ const tests = {
     assert(pickOverflow([[]], short, 2 * MIN).length === 2, 'two short songs should cover it');
     assert(pickOverflow([[short[2]]], short, 2 * MIN).length === 0, 'claimed cover it does not have');
     assert(pickOverflow([[]], short, 2 * MIN, { exclude: new Set(['t0', 't1']) }).length === 0, 'removed song came back');
+  },
+  'a mixed playlist adds up typed times, finds the class end and flags moved songs'() {
+    for (const [text, s] of [['2:58', 178], ['258', 178], [' 12:05 ', 725], ['0:45', 45], ['2:75', 0], ['3', 0], ['', 0], ['abc', 0]]) {
+      assert(parsePlayed(text) === s * 1000, `${text} gave ${parsePlayed(text)}`);
+    }
+    const tracks = ['a', 'b', 'c', 'd'].map((uri) => ({ uri, durationMs: 200_000 }));
+    const times = Object.fromEntries(tracks.slice(0, 3).map((t, i) => [t.uri, { ms: 180_000, by: neighbours(tracks, i) }]));
+    const whole = timeMix(tracks, times, 9 * MIN);
+    assert(whole.end === 2 && whole.offMs === 0 && !whole.untimed && !whole.moved, JSON.stringify(whole));
+    assert(whole.guessed && whole.rows[3].startMs === 9 * MIN && whole.rows[3].playedMs === 180_000, 'untimed song should lose as much as the others');
+    assert(timeMix(tracks, { a: times.a }, 9 * MIN).rows[3].playedMs === 200_000, 'one typed time is too few to estimate from');
+    const chosen = timeMix(tracks, times, 9 * MIN, 'd');
+    assert(chosen.end === 3 && chosen.offMs === 180_000 && chosen.untimed === 1, JSON.stringify(chosen));
+    // Swapping the last two changes what's next to b, c and d; a's transitions are untouched.
+    const swapped = timeMix([tracks[0], tracks[1], tracks[3], tracks[2]], times, 9 * MIN, 'c');
+    assert(swapped.rows.map((r) => r.moved).join() === 'false,true,false,true', JSON.stringify(swapped.rows));
+    assert(timeMix(tracks, { a: { ms: 528_000, by: ['', 'b'] } }, 9 * MIN).rows[0].long, 'typo not flagged');
+    assert(timeMix([], {}, 9 * MIN).totalMs === 0, 'empty playlist');
+  },
+  'times read from a picture go to the right songs'() {
+    const tracks = ['Midnight City', 'Go!', 'Mr. Brightside', 'Young Folks', 'Midnight City'].map((name, i) => ({ uri: `t${i}`, name, artist: `Artist ${i}`, durationMs: 220_000 }));
+    const word = (text, x1, y) => ({ text, x0: x1 - text.length * 10, x1, y0: y - 8, y1: y + 8 });
+    const row = (i, time, y) => [word(tracks[i].name, 300, y - 10), word(tracks[i].artist, 280, y + 10), word('128', 700, y), word(time, 900, y)];
+    // 312 lost its colon, 9:58 is longer than its song, and the last line is the player, with another song's clock.
+    const words = [...row(0, '3:01', 50), ...row(1, '3:02', 110), ...row(2, '312', 170), ...row(3, '9:58', 230), ...row(4, '2:47', 290), word('Go!', 100, 350), word('3:40', 600, 350)];
+    const got = [...matchTimes(words, tracks)].join(' ');
+    assert(got === 't0,181000 t1,182000 t2,192000 t4,167000', got);
+    assert(matchTimes([], tracks).size === 0, 'nothing read');
   },
   'sample playlists fit the default 50 minute class, and 45 and 60'() {
     for (const minutes of [[9, 35, 6], [8, 32, 5], [11, 42, 7]]) {
