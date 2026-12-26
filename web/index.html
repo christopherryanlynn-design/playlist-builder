@@ -114,9 +114,29 @@
 
     <div class="row">
       <button id="build" class="primary">Build playlist</button>
+      <button id="fresh-open">Build with new songs</button>
       <button id="mix-open" class="quiet">Time a mixed playlist</button>
     </div>
     <p id="reminder" class="hint"></p>
+
+    <div id="fresh" class="panel" hidden>
+      <h3 id="fresh-title" tabindex="-1">Build with new songs</h3>
+      <p class="hint">Makes a class with your sections and times, using songs you haven’t used before. It doesn’t use the playlists or songs chosen above.</p>
+      <form id="fresh-form">
+        <label for="fresh-style">Style, if you want one</label>
+        <input id="fresh-style" type="text" maxlength="300" autocomplete="off" placeholder="Like: indie pop vibes">
+        <p class="hint">Leave it blank for other songs by the artists in your playlists. A style is sent to an AI model with your section names and times. Your playlists and songs aren’t.</p>
+        <details>
+          <summary id="fresh-count"></summary>
+          <ul id="fresh-lists"></ul>
+        </details>
+        <div class="row">
+          <button id="fresh-build" class="primary">Build new class</button>
+          <button type="button" id="fresh-close" class="quiet">Close</button>
+        </div>
+      </form>
+      <p id="fresh-status" role="status"></p>
+    </div>
 
     <div id="mix" class="panel" hidden>
       <h3 id="mix-title" tabindex="-1">Time a mixed playlist</h3>
@@ -151,6 +171,7 @@
     <section id="result" hidden aria-labelledby="result-title">
       <h2 id="result-title" tabindex="-1"></h2>
       <p id="result-note"></p>
+      <p id="result-from" class="hint"></p>
       <div id="timeline" aria-hidden="true"></div>
       <div id="tracks"></div>
       <div class="row">

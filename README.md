@@ -8,6 +8,11 @@ Each **class type** (Signature, Reset, Sculpt, or one you add) keeps its own len
 
 **Extra songs** go after the exit song, in case a section needs one more. They come from the sections' own playlists or one you choose, and never repeat a song from the class.
 
+**Build with new songs** makes a class that repeats nothing from the playlists you tick. Classes you've counted and playlists named for the class type, like "Signature 3", are ticked to start with. It goes by title and artist, so another version of a song counts as a repeat. A song Spotify no longer plays, or a local file, isn't checked.
+
+- **With no style**, it finds other songs by the artists in the ticked playlists. If you've marked where a class's sections start, each section uses the artists you've played in it.
+- **With a style**, like "indie pop vibes", an AI model on the household server suggests songs for each section and the page looks them up on Spotify. If there aren't enough, artists from the ticked playlists fill in, and the result says where. The model gets only the style, the class type, and the section names and times: Spotify's policy doesn't allow its content to be put into an AI model.
+
 **Copy a past class** lists the songs in one of your playlists. Mark where each section starts and the page copies the number of songs in each to your setup, with about how long each took, stretched to the class length you've picked. The exit song is one song, so the songs after it are marked as extra songs; both are counted and remembered but don't change your setup. Times you typed stay as they are. Do a few classes and the numbers become ranges. The page remembers each class you count, in that browser only: your marks and each section's totals, not the songs. The counting happens in the browser and nothing is sent anywhere.
 
 A section can use a song's Spotify Radio instead of a playlist: choose **A song's radio** in its list and find the song. Spotify doesn't let apps read Radio or get recommendations, so the page opens the song in Spotify and shows how to copy its Radio into your own playlist, then picks that playlist up when you come back and lists it as that song's Radio.
@@ -36,6 +41,7 @@ With the app running, open http://127.0.0.1:8888/tests.html.
 | File | What it does |
 | --- | --- |
 | `web/fit.js` | Chooses the songs. Knows nothing about Spotify, so another music service could use it. |
+| `web/fresh.js` | Finds songs that haven't been used before. |
 | `web/mix.js` | Adds up a playlist played with Mix on. |
 | `web/read.js` | Reads song times off pictures of a Spotify playlist. |
 | `web/vendor/tesseract/` | [Tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0 and its English data, the text reader `read.js` uses. Apache 2.0. Loaded only when a picture is read (about 7 MB). |

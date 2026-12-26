@@ -142,6 +142,7 @@ export function toTracks(entries) {
       uri: t.uri,
       name: t.name,
       artist: (t.artists ?? []).map((a) => a.name).join(', '),
+      artists: (t.artists ?? []).map((a) => a.name), // a name can have a comma in it
       durationMs: t.duration_ms,
       url: t.external_urls?.spotify,
     });
@@ -161,8 +162,8 @@ export async function playlistTracks(id) {
 }
 
 /** The songs that best match what was typed. */
-export async function findSongs(text) {
-  const { tracks } = await call(`/search?${new URLSearchParams({ q: text, type: 'track', limit: 5 })}`);
+export async function findSongs(text, limit = 5) {
+  const { tracks } = await call(`/search?${new URLSearchParams({ q: text, type: 'track', limit })}`);
   return toTracks((tracks?.items ?? []).map((item) => ({ item })));
 }
 
