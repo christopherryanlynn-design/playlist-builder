@@ -13,6 +13,10 @@ Each **class type** (Signature, Reset, Sculpt, or one you add) keeps its own len
 
 **Extra songs** go after the exit song, in case a section needs one more. They come from the sections' songs or a playlist you choose, and never repeat a song from the class.
 
+**Sections are numbered** in the setup, the timeline and the class, so colour is never the only way to tell them apart. The six section colours avoid red and green.
+
+**If you change the setup after building**, the class says so and offers **Build again**, and the save button reads **Save the older class**. Changing the setup back clears it. **Swap** says whether other songs had to change to keep the timing, and marks the ones it brought in **New**.
+
 **Build with new songs** makes a class that repeats nothing from the playlists you tick. Classes you've counted and playlists named for the class type, like "Signature 3", are ticked to start with. It goes by title and artist, so another version of a song counts as a repeat. A song Spotify no longer plays, or a local file, isn't checked.
 
 - **With no style**, it finds other songs by the artists in the ticked playlists. If you've marked where a class's sections start, each section uses the artists you've played in it.
