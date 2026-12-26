@@ -56,7 +56,7 @@
         </span>
         <span id="sum"></span>
       </div>
-      <p class="hint">Set each section by songs, by time, or both. If it can vary, fill in both boxes, like 3 to 4.</p>
+      <p class="hint">Set each section by songs, by time, or both. If it can vary, fill in both boxes, like 3 to 4. For each section, choose a playlist or a song’s radio. One with neither uses songs from the other sections’ playlists.</p>
       <div id="past" class="panel" hidden>
         <h3 id="past-title" tabindex="-1">Copy a past class</h3>
         <p class="hint">Choose a class you’ve taught and mark the song where each section starts. Each section’s songs and minutes are copied to your setup, except where you’ve typed a time yourself. Add more classes to widen the ranges.</p>
@@ -75,13 +75,18 @@
       </div>
       <div id="radio" class="panel" hidden>
         <h3 id="radio-title" tabindex="-1"></h3>
+        <form id="radio-form" class="row">
+          <label class="grow">Song <input id="radio-song" type="search" required maxlength="100" autocomplete="off" placeholder="Song name, and artist if you like"></label>
+          <button id="radio-find">Find song</button>
+        </form>
+        <p id="radio-status" role="status"></p>
+        <div id="radio-songs" class="row" role="group" aria-label="Songs found"></div>
         <ol>
-          <li>In Spotify, open the menu (⋯ or ⋮) on a song with the right feel and choose <b>Go to radio</b>.</li>
+          <li><a id="radio-link" class="button" href="https://open.spotify.com/" target="_blank" rel="noopener">Open Spotify</a><br>Open the menu (⋯ or ⋮) on the song and choose <b>Go to radio</b>.</li>
           <li>Open the menu on the Radio playlist and choose <b>Add to other playlist</b>, then <b>New playlist</b>. Saving or liking the Radio isn’t enough, because it stays Spotify’s.</li>
           <li>Come back here. The new playlist is chosen for you.</li>
         </ol>
         <div class="row">
-          <a class="button" href="https://open.spotify.com/" target="_blank" rel="noopener">Open Spotify</a>
           <button id="radio-check">Look for it now</button>
           <button id="radio-close" class="quiet">Cancel</button>
         </div>

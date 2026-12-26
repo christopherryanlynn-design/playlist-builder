@@ -1,4 +1,4 @@
-import { CLASS_TOLERANCE_MS, fitClass, pickOverflow, shuffle, splitClass, swapOne, timesFromPast } from './fit.js';
+import { CLASS_TOLERANCE_MS, fillPools, fitClass, pickOverflow, shuffle, splitClass, swapOne, timesFromPast } from './fit.js';
 import { neighbours, parsePlayed, timeMix } from './mix.js';
 import { readTimes } from './read.js';
 import * as spotify from './spotify.js';
@@ -34,7 +34,8 @@ const state = {
   result: null, // { plan, ends, ..., setup, fadeMs, classMs, exit, overflow }: setup is the sections it was built from
   past: { id: '', starts: new Map(), classes: new Map() }, // the past class on show, and every class counted (see loadPast)
   mix: { id: '', tracks: [], saved: {} }, // the mixed playlist on show, and the times typed for every one (see saveMix)
-  radio: null, // the section waiting for a playlist made from a song's Radio
+  radio: null, // { section, song }: the section waiting for a playlist made from a song's Radio
+  radios: {}, // playlist id -> name of the song whose Radio it was copied from
   locked: new Set(),
   removed: new Set(),
   unsaved: null, // a playlist that was created but whose songs failed to save
@@ -249,7 +250,13 @@ function renderSum() {
   $('sum').classList.toggle('bad', Boolean(problem));
 }
 
-const playlistOptions = () => state.playlists.map((p) => el('option', { value: p.id, textContent: p.count == null ? p.name : `${p.name} (${p.count})` }));
+/** A playlist copied from a song's Radio says so, whatever it was named in Spotify. */
+const listName = ({ id, name }) => {
+  const song = state.radios[id];
+  return !song || hasName(name, song) ? name : `${song} Radio · ${name}`;
+};
+const hasName = (text, name) => text.toLowerCase().includes(name.toLowerCase());
+const playlistOptions = () => state.playlists.map((p) => el('option', { value: p.id, textContent: p.count == null ? listName(p) : `${listName(p)} (${p.count})` }));
 
 /** A list of one playlist's songs. They load on their own, so until then only `any` is there. */
 function songSelect(playlist, song, any, ariaLabel, onpick) {
@@ -312,16 +319,16 @@ function renderSections() {
       peak.hidden = !show;
     };
     const select = el('select', { ariaLabel: `Playlist for ${label}`, onchange: pick },
-      el('option', { value: '', textContent: 'Choose a playlist' }),
-      ...playlistOptions(),
-      ...(state.sample ? [] : [el('option', { value: RADIO, textContent: '+ Make one from a song’s Radio' })]));
+      el('option', { value: '', textContent: 'No playlist (uses the others)' }),
+      ...(state.sample ? [] : [el('option', { value: RADIO, textContent: 'A song’s radio…' })]),
+      ...playlistOptions());
     select.value = section.playlist;
     if (select.selectedIndex < 0) select.value = '';
     showPeak();
     return el('li', { style: { '--c': color(i) } },
       el('input', { type: 'text', value: section.name, maxLength: 40, ariaLabel: `Name of section ${i + 1}`, oninput: (e) => { section.name = e.target.value; remember(); } }),
       select,
-      el('button', { className: 'icon quiet', textContent: '✕', ariaLabel: `Remove ${label}`, title: 'Remove section', disabled: state.sections.length === 1, onclick: () => { if (state.radio === section) closeRadio(); state.sections.splice(i, 1); learnTimes(); remember(); renderSections(); } }),
+      el('button', { className: 'icon quiet', textContent: '✕', ariaLabel: `Remove ${label}`, title: 'Remove section', disabled: state.sections.length === 1, onclick: () => { if (state.radio?.section === section) closeRadio(); state.sections.splice(i, 1); learnTimes(); remember(); renderSections(); } }),
       el('div', { className: 'limits' },
         el('span', {},
           songs('songs', { placeholder: 'any', ariaLabel: `Songs in ${label}, or the fewest`, oninput: typed('songs', parseCount) }), ' to ',
@@ -342,15 +349,56 @@ function renderSections() {
 // in Spotify and this page picks it up.
 
 function openRadio(section) {
-  state.radio = section;
-  $('radio-title').textContent = `${labelOf(section)}: start from a song’s Radio`;
+  state.radio = { section, song: '' };
+  $('radio-title').textContent = `${labelOf(section)}: use a song’s radio`;
+  $('radio-song').value = '';
+  $('radio-status').textContent = '';
+  $('radio-songs').replaceChildren();
+  linkSong();
   $('radio').hidden = false;
-  $('radio-title').focus();
+  $('radio').scrollIntoView({ block: 'start' });
+  $('radio-song').focus({ preventScroll: true });
+}
+function linkSong(track) {
+  const ok = track?.url?.startsWith('https://open.spotify.com/');
+  $('radio-link').href = ok ? track.url : 'https://open.spotify.com/';
+  $('radio-link').textContent = ok ? `Open ${track.name} in Spotify` : 'Open Spotify';
+}
+async function searchSongs(e) {
+  e.preventDefault();
+  const { radio } = state;
+  const button = $('radio-find');
+  button.disabled = true;
+  radio.song = '';
+  linkSong();
+  $('radio-songs').replaceChildren();
+  $('radio-status').textContent = 'Looking…';
+  let note = '';
+  try {
+    const found = await spotify.findSongs($('radio-song').value.trim());
+    if (state.radio !== radio) return;
+    $('radio-songs').replaceChildren(...found.map((track) => el('button', { type: 'button', textContent: `${track.name} · ${track.artist}`, ariaPressed: 'false', onclick: (event) => {
+      radio.song = track.name;
+      for (const b of $('radio-songs').children) b.setAttribute('aria-pressed', b === event.currentTarget);
+      linkSong(track);
+      $('radio-status').textContent = '';
+      $('radio-link').focus();
+    } })));
+    note = found.length ? 'Choose your song, then follow the steps.' : 'No songs found. Check the spelling, or add the artist.';
+  } catch {
+    note = 'Couldn’t search Spotify. Find the song in Spotify yourself and follow the steps.';
+  } finally {
+    button.disabled = false;
+  }
+  if (state.radio === radio) $('radio-status').textContent = note;
 }
 function closeRadio() {
   state.radio = null;
   $('radio').hidden = true;
 }
+
+/** Back to the section that was waiting: the message at the top may be off the screen. */
+const showSection = (section) => $('sections').children[state.sections.indexOf(section)]?.querySelector('select').focus();
 
 let looking = null;
 /** Looks for a playlist made since the list was last read, and gives it to the waiting section. */
@@ -358,15 +406,21 @@ function findRadio(asked) {
   looking ??= (async () => {
     const had = new Set(state.playlists.map((p) => p.id));
     const lists = await spotify.myPlaylists();
-    const section = state.radio;
-    if (!section || state.sample) return;
+    if (!state.radio || state.sample) return;
+    const { section, song } = state.radio;
     const added = lists.filter((p) => !had.has(p.id));
-    const mine = added.filter((p) => !p.bySpotify);
+    const own = added.filter((p) => !p.bySpotify);
+    const named = song ? own.filter((p) => hasName(p.name, song)) : [];
+    const mine = named.length === 1 ? named : own;
     if (added.length) {
       state.playlists = lists;
       state.tracks.clear();
       if (mine.length === 1) {
         section.playlist = mine[0].id;
+        if (song) {
+          state.radios[mine[0].id] = song;
+          localStorage.setItem('pb.radios', JSON.stringify(state.radios));
+        }
         delete section.last;
       }
       remember();
@@ -374,14 +428,16 @@ function findRadio(asked) {
     }
     if (mine.length === 1) {
       closeRadio();
-      say(`${labelOf(section)} now uses ${mine[0].name}.`);
+      say(`${labelOf(section)} now uses ${listName(mine[0])}.`);
+      showSection(section);
     } else if (mine.length) {
       closeRadio();
       say(`Found ${mine.length} new playlists. Choose one for ${labelOf(section)}.`);
+      showSection(section);
     } else if (added.length) {
-      say(`${added[0].name} still belongs to Spotify, so its songs can’t be read. Copy it into a new playlist of your own (step 2).`, true);
+      $('radio-status').textContent = `${added[0].name} still belongs to Spotify, so its songs can’t be read. Copy it into a new playlist of your own (step 2).`;
     } else if (asked) {
-      say('No new playlist yet. Spotify can take a few seconds, so try again.');
+      $('radio-status').textContent = 'No new playlist yet. Spotify can take a few seconds, so try again.';
     }
   })().finally(() => { looking = null; });
   return looking;
@@ -795,24 +851,26 @@ async function tracksFor(id) {
 async function build() {
   const problem = setupProblem();
   if (problem) throw new Error(problem);
-  const missing = state.sections.findIndex((s) => !known(s.playlist));
-  if (missing >= 0) throw new Error(`Choose a playlist for ${labelOf(state.sections[missing])}.`);
+  if (!state.sections.some((s) => known(s.playlist))) throw new Error('Choose a playlist for at least one section. The others can use its songs.');
   if (state.extra.on && !(state.extra.songs >= 1 && state.extra.songs <= 20)) throw new Error('Choose from 1 to 20 extra songs.');
   const { sections } = state;
   const setup = [];
   const ms = (minutes) => Math.round(minutes * MIN);
   const classMs = ms(classMinutes());
-  for (const s of sections) {
-    const pool = await tracksFor(s.playlist);
+  const own = [];
+  for (const s of sections) own.push(known(s.playlist) ? await tracksFor(s.playlist) : undefined);
+  const pools = fillPools(own);
+  for (const [i, s] of sections.entries()) {
+    const pool = pools[i];
     const count = isCounted(s) && { count: { min: s.songs, max: mostSongs(s) } };
     const targetMs = count || isRange(s)
       ? { min: ms(s.minutes ?? 0), max: isTimed(s) ? ms(longestTime(s)) : classMs, timed: isTimed(s), ...count }
       : ms(s.minutes);
-    setup.push({ name: labelOf(s), targetMs, pool, last: mostSongs(s) > 1 ? pool.find((t) => t.uri === s.last) : undefined });
+    setup.push({ name: labelOf(s), targetMs, pool, last: own[i] && mostSongs(s) > 1 ? pool.find((t) => t.uri === s.last) : undefined });
   }
-  const own = $('overflow').checked && known(state.exit.playlist);
-  const exit = { pool: own ? await tracksFor(state.exit.playlist) : setup.at(-1).pool };
-  exit.song = own ? exit.pool.find((t) => t.uri === state.exit.song) : undefined;
+  const ownExit = $('overflow').checked && known(state.exit.playlist);
+  const exit = { pool: ownExit ? await tracksFor(state.exit.playlist) : setup.at(-1).pool };
+  exit.song = ownExit ? exit.pool.find((t) => t.uri === state.exit.song) : undefined;
   const extra = { songs: state.extra.on ? state.extra.songs : 0 };
   if (extra.songs && known(state.extra.playlist)) extra.pool = await tracksFor(state.extra.playlist);
   if (state.sections !== sections) return; // another class type was opened meanwhile
@@ -1071,6 +1129,7 @@ async function openBuilder(sample) {
   state.playlists = playlists;
   stopWatching();
   state.mix = { id: '', tracks: [], saved: (!sample && readSaved('pb.mix')) || {} };
+  state.radios = (!sample && readSaved('pb.radios')) || {};
   loadTypes();
   $('types').hidden = sample;
   openSetup();
@@ -1193,6 +1252,7 @@ $('mix-list').onchange = (e) => chooseMix(e.target.value);
 $('mix-end').onchange = (e) => { mixTimes().end = e.target.value; saveMix(); showMix(); };
 $('mix-reload').onclick = () => chooseMix(state.mix.id);
 $('mix-clear').onclick = clearMix;
+$('radio-form').onsubmit = searchSongs;
 $('radio-check').onclick = () => busy($('radio-check'), 'Looking…', () => findRadio(true));
 $('radio-close').onclick = closeRadio;
 // Back from Spotify: look without being asked. A failure here can wait for the button.

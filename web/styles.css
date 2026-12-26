@@ -72,6 +72,10 @@ input[type=number] { width: 5.2em; }
 .panel { background: var(--card); border-radius: 10px; padding: 14px; margin-top: 12px; }
 .panel h3 { margin: 0; font-size: 1rem; }
 #radio ol { margin: 10px 0 14px; padding-left: 22px; }
+#radio-form { align-items: end; margin-top: 8px; }
+#radio-status { margin: 10px 0; }
+#radio-songs button[aria-pressed=true] { border-color: var(--ink); font-weight: 600; }
+#radio-songs button[aria-pressed=true]::before { content: '✓ '; }
 #radio li + li { margin-top: 6px; }
 #mix > select { width: 100%; margin: 12px 0; }
 #mix-sum { position: sticky; top: 0; z-index: 1; padding: 8px 0; background: var(--card); border-bottom: 1px solid var(--line); }
@@ -84,7 +88,7 @@ input[type=number] { width: 5.2em; }
 #mix-songs input { width: 5.4em; text-align: center; scroll-margin-top: 90px; }
 #mix-songs input.bad { border-color: var(--warn); }
 #mix-songs small.off:empty { display: none; }
-#mix-missing:empty, #mix-status:empty { display: none; }
+#mix-missing:empty, #mix-status:empty, #radio-status:empty, #radio-songs:empty { display: none; }
 a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; }
 .icon { padding: 0; width: 44px; }
 #sum.bad, #message.bad, .off { color: var(--warn); font-weight: 600; }

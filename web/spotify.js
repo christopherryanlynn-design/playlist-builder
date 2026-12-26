@@ -160,6 +160,12 @@ export async function playlistTracks(id) {
   }
 }
 
+/** The songs that best match what was typed. */
+export async function findSongs(text) {
+  const { tracks } = await call(`/search?${new URLSearchParams({ q: text, type: 'track', limit: 5 })}`);
+  return toTracks((tracks?.items ?? []).map((item) => ({ item })));
+}
+
 export const createPlaylist = (name, description) =>
   call('/me/playlists', { method: 'POST', body: { name, description, public: false } });
 

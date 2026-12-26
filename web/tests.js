@@ -1,4 +1,4 @@
-import { fitClass, measure, pickOverflow, pickSubset, splitClass, swapOne, timesFromPast } from './fit.js';
+import { fillPools, fitClass, measure, pickOverflow, pickSubset, splitClass, swapOne, timesFromPast } from './fit.js';
 import { neighbours, parsePlayed, timeMix } from './mix.js';
 import { matchTimes } from './read.js';
 import { toTracks } from './spotify.js';
@@ -48,6 +48,16 @@ const tests = {
       }
     }
     return `200 classes, worst class end ${(worst / 1000).toFixed(1)}s off, worst section change ${(worstSection / 1000).toFixed(1)}s off, ${impossible} with a section no songs could fill, slowest ${Math.round(slowest)}ms`;
+  },
+  'a section with no playlist uses the others, without repeats'() {
+    const [a, b] = [songs(30, seeded(1), 'a'), songs(30, seeded(2), 'b')];
+    const pools = fillPools([undefined, a, [...b, a[0]], undefined]);
+    assert(pools[1] === a && pools[0].length === 60 && pools[3].length === 60, 'pools');
+    for (let seed = 1; seed <= 20; seed++) {
+      const r = fitClass([8, 25, 12, 5].map((m, i) => ({ targetMs: m * MIN, pool: pools[i] })), { rng: seeded(seed), polishMs: 20 });
+      const uris = r.plan.flat().map((t) => t.uri);
+      assert(r.ok && new Set(uris).size === uris.length, `seed ${seed}`);
+    }
   },
   'never repeats a song, even when sections share a playlist'() {
     for (let seed = 1; seed <= 50; seed++) {
