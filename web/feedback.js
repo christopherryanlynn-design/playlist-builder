@@ -147,5 +147,10 @@ export function setUpFeedback(describe, address = ENDPOINT) {
   $('chat-shot-file').onchange = pickShot;
   $('chat-shot-remove').onclick = dropShot;
   $('chat-form').onsubmit = send;
+  box.onkeydown = (e) => {
+    if (e.key !== 'Enter' || !e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    if (!e.repeat) $('chat-send').click(); // does nothing while a message is already sending
+  };
   refreshFeedback();
 }

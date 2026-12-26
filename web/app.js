@@ -132,6 +132,7 @@ function say(text, bad = false) {
   $('message').textContent = text;
   $('message').hidden = !text;
   $('message').classList.toggle('bad', bad);
+  if (text && bad) $('message').scrollIntoView({ block: 'nearest' }); // the button may be a screen or two below it
 }
 
 /** Runs a button's work once at a time and shows any failure in plain words. */
@@ -555,7 +556,8 @@ function openMix() {
   $('mix-list').value = known(mix.id) ? mix.id : '';
   $('mix').hidden = false;
   chooseMix($('mix-list').value);
-  $('mix-title').focus();
+  $('mix').scrollIntoView({ block: 'start' }); // it opens below the button, mostly off the screen
+  $('mix-title').focus({ preventScroll: true });
 }
 
 /** Always reads the playlist again: she'll have been changing its order in Spotify. */
