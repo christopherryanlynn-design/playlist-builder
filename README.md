@@ -26,7 +26,9 @@ Each **class type** (Signature, Reset, Sculpt, or one you add) keeps its own len
 
 **Undo** takes back swaps and shuffles one at a time, newest first, until the class is built again. A removed section leaves a line in its place with its own **Undo**, until the next build or a change of class type.
 
-**Build with new songs** makes a class that repeats nothing from the playlists you tick. Classes you've counted and playlists named for the class type, like "Signature 3", are ticked to start with. It goes by title and artist, so another version of a song counts as a repeat. A song Spotify no longer plays, or a local file, isn't checked.
+**Don't repeat songs from** lists the playlists whose songs every build and swap skips. Classes you've saved here or counted, and playlists named for the class type, like "Signature 3", are ticked to start with. It goes by title and artist, so another version of a song counts as a repeat. A song Spotify no longer plays, or a local file, isn't checked. A ticked playlist that your setup picks from isn't skipped, or there'd be nothing to pick. Neither is a song you choose by name. The class says how many songs were skipped, and which sections ran short of unused ones.
+
+**Build with new songs** makes a class that repeats nothing from the ticked playlists, including any your setup uses.
 
 - **With no style**, it finds other songs by the artists in the ticked playlists. If you've marked where a class's sections start, each section uses the artists you've played in it.
 - **With a style**, like "indie pop vibes", an AI model on the household server suggests songs for each section and the page looks them up on Spotify. If there aren't enough, artists from the ticked playlists fill in, and the result says where. The model gets only the style, songs and vibes as you typed or chose them, the class type, the section names and times, and its own earlier suggestions that you saved or swapped out: Spotify's policy doesn't allow its content to be put into an AI model.

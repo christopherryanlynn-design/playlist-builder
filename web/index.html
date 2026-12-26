@@ -116,6 +116,12 @@
       <p class="hint">Off is the most exact. If you turn it on, set the same length in Spotify.</p>
     </details>
 
+    <details id="fresh-old">
+      <summary id="fresh-count"></summary>
+      <p class="hint">Every build skips songs in the playlists ticked here, and other versions of them. Classes you save are ticked for you. A playlist your setup uses isn’t skipped, unless you build with new songs.</p>
+      <ul id="fresh-lists"></ul>
+    </details>
+
     <div class="row">
       <button id="build" class="primary">Build playlist</button>
       <button id="fresh-open">Build with new songs</button>
@@ -147,15 +153,11 @@
 
     <div id="fresh" class="panel" hidden>
       <h3 id="fresh-title" tabindex="-1">Build with new songs</h3>
-      <p class="hint">Makes a class with your sections and times, using songs you haven’t used before. It doesn’t use the playlists or songs chosen above.</p>
+      <p class="hint">Makes a class with your sections and times, using songs you haven’t used before. It doesn’t use the playlists or songs chosen above, and skips every playlist ticked under <b>Don’t repeat songs from</b>.</p>
       <form id="fresh-form">
         <label for="fresh-style">Style, if you want one</label>
         <input id="fresh-style" type="text" maxlength="300" autocomplete="off" placeholder="Like: indie pop vibes">
         <p class="hint">Leave it blank for other songs by the artists in your playlists. A style is sent to an AI model with your section names and times. So are any vibes, and which of its own suggestions you saved or swapped out before. Your playlists and their songs aren’t.</p>
-        <details id="fresh-old">
-          <summary id="fresh-count"></summary>
-          <ul id="fresh-lists"></ul>
-        </details>
         <div class="row" id="fresh-buttons">
           <button id="fresh-build" class="primary">Build new class</button>
           <button type="button" id="fresh-close" class="quiet">Close</button>
