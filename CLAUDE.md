@@ -1,0 +1,28 @@
+# Playlist Builder: notes for Claude
+
+## Standing rules live in Big Blue Marble (BBM)
+
+This file holds no copies of them. BBM is the private repo
+`christopherryanlynn-design/big-blue-marble`. Load it with this one. If it
+isn't here, attach or clone it before starting work; if you can't, say so.
+
+Read first, in BBM:
+
+1. `CLAUDE.md`: the prime directive and the Directives. Its page formats and
+   ledger rules are only for editing BBM itself.
+2. `concepts/claude-interaction-conventions.md`: how to work with Chris,
+   including writing style.
+3. `concepts/household.md`, the Needs section: accessibility needs any
+   screen must meet.
+
+This repo is public. Never copy anything from BBM into its code, docs,
+commits or pull requests.
+
+## Working here
+
+[README.md](README.md) says what the app does, what each file is for, and how
+to run and test it. Keep it current when those change.
+
+- Run it without opening a browser: `python3 serve.py --no-browser`. Then load
+  http://127.0.0.1:8888/tests.html, in headless Chromium if there's no screen.
+- A push to `main` publishes the live site, so work on a branch.
