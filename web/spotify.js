@@ -150,9 +150,10 @@ export function toTracks(entries) {
   return [...byUri.values()];
 }
 
-export async function playlistTracks(id) {
+/** Everything in a playlist, as Spotify lists it. */
+export async function playlistEntries(id) {
   try {
-    return toTracks(await allPages(`/playlists/${encodeURIComponent(id)}/items?limit=100`));
+    return await allPages(`/playlists/${encodeURIComponent(id)}/items?limit=100`);
   } catch (err) {
     if (err.status === 403 || err.status === 404) {
       throw new SpotifyError("Spotify won't share the songs in that playlist. Copy them into a playlist you own and use that instead.", err.status);
@@ -160,6 +161,8 @@ export async function playlistTracks(id) {
     throw err;
   }
 }
+
+export const playlistTracks = async (id) => toTracks(await playlistEntries(id));
 
 /** The songs that best match what was typed. */
 export async function findSongs(text, limit = 5) {
@@ -172,3 +175,9 @@ export const createPlaylist = (name, description) =>
 
 export const addTracks = (id, uris) =>
   call(`/playlists/${encodeURIComponent(id)}/items`, { method: 'POST', body: { uris } });
+
+/** The most songs one call can put in a playlist. */
+export const REPLACE_MOST = 100;
+/** Puts these songs in a playlist in place of everything there. */
+export const replaceTracks = (id, uris) =>
+  call(`/playlists/${encodeURIComponent(id)}/items`, { method: 'PUT', body: { uris } });

@@ -52,7 +52,7 @@
       <div class="row between">
         <span>
           <button id="add-section" class="quiet">Add a section</button>
-          <button id="past-open" class="quiet">Copy a past class</button>
+          <button id="past-open" class="quiet">Copy or edit a past class</button>
         </span>
         <span id="sum"></span>
       </div>
@@ -61,8 +61,8 @@
         <p class="hint">With Radio or a vibe, an AI model picks the songs, so they won’t match Spotify’s own Radio. It’s sent the songs and vibes you type here, the class type, your section names and times, and which of its own suggestions you saved or swapped out before, never your playlists. The list of songs as you type comes from <a href="https://musicbrainz.org" target="_blank" rel="noopener">MusicBrainz</a>, an open song database.</p>
       </div>
       <div id="past" class="panel" hidden>
-        <h3 id="past-title" tabindex="-1">Copy a past class</h3>
-        <p class="hint">Choose a class you’ve taught and mark the song where each section starts. Each section’s songs and minutes are copied to your setup, except where you’ve typed a time yourself. Add more classes to widen the ranges.</p>
+        <h3 id="past-title" tabindex="-1">Copy or edit a past class</h3>
+        <p class="hint">Choose a class and mark the song where each section starts. Classes saved from here are already marked. <b>Edit this class</b> opens it so you can swap songs and update the same playlist. <b>Copy to setup</b> copies each section’s songs and minutes to your setup, except where you’ve typed a time yourself. Copy more classes to widen the ranges.</p>
         <div id="past-counted" hidden>
           <h4>Classes counted</h4>
           <ul id="past-classes"></ul>
@@ -72,7 +72,8 @@
         <p id="past-sum" role="status"></p>
         <p id="past-missing" class="hint"></p>
         <div class="row">
-          <button id="past-use" class="primary">Use this class</button>
+          <button id="past-edit" class="primary">Edit this class</button>
+          <button id="past-use">Copy to setup</button>
           <button id="past-close" class="quiet">Close</button>
         </div>
       </div>
@@ -210,8 +211,9 @@
         <button id="again">Shuffle unlocked songs</button>
       </div>
       <form id="save" class="row">
-        <label class="grow">Playlist name <input id="name" required maxlength="100"></label>
+        <label class="grow"><span id="name-label">Playlist name</span> <input id="name" required maxlength="100"></label>
         <button id="save-go" class="primary">Save to Spotify</button>
+        <button type="button" id="save-new" hidden>Save as a new playlist</button>
       </form>
       <p id="saved" role="status"></p>
     </section>
