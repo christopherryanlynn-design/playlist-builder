@@ -7,7 +7,7 @@
   --accent: #0f5c6e;
   --warn: #8a3b12;
   --rail: 0px;
-  --s0: #c9782b; --s1: #0f5c6e; --s2: #6a7fb5; --s3: #8a4f7d; --s4: #4f8a5b; --s5: #a34848;
+  --s0: #c9782b; --s1: #0f5c6e; --s2: #6a7fb5; --s3: #8a4f7d; --s4: #b58d12; --s5: #2b3a67; /* orange, teal, slate blue, plum, gold, navy: no red or green, and neighbours differ in lightness */
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -41,7 +41,7 @@ input[type=number] { width: 5.2em; }
 #type { min-width: 11em; }
 
 #sections { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-#sections li { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; gap: 8px; align-items: center; background: var(--card); padding: 10px; border-radius: 10px; border-left: 6px solid var(--c); }
+#sections li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 44px; gap: 8px; align-items: center; background: var(--card); padding: 10px; border-radius: 10px; border-left: 6px solid var(--c); }
 #sections .source { display: flex; flex-wrap: wrap; gap: 8px; }
 #sections .like { grid-column: 1 / -1; }
 #sections .like label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
@@ -112,11 +112,15 @@ details { margin: 0 0 20px; }
 summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
 .hint { margin: 8px 0 0; color: var(--soft); }
 
-#timeline { display: flex; gap: 2px; height: 30px; margin: 14px 0 18px; }
-#timeline span { background: var(--c); min-width: 2px; }
-#timeline span.first:not(:first-child) { margin-left: 5px; }
-#timeline span:first-child { border-radius: 6px 0 0 6px; }
-#timeline span:last-child { border-radius: 0 6px 6px 0; }
+/* One block per section, holding a bar per song with the section's number under them. */
+#timeline { display: flex; gap: 7px; margin: 14px 0 18px; }
+#timeline > div { flex-basis: 0; min-width: 0; text-align: center; }
+#timeline > div > div { display: flex; gap: 2px; height: 30px; }
+#timeline > div > div span { flex-basis: 0; min-width: 2px; background: var(--c); }
+#timeline > div:first-child > div span:first-child { border-radius: 6px 0 0 6px; }
+#timeline > div:last-child > div span:last-child { border-radius: 0 6px 6px 0; }
+.number { min-width: 1.1em; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.group h3 .number { margin-right: 8px; }
 
 .group { margin: 0 0 18px; }
 .group h3 { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 4px; font-size: 1rem; padding-left: 10px; border-left: 6px solid var(--c); }
@@ -130,6 +134,12 @@ summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
 .song a { color: inherit; }
 .song small { display: block; color: var(--soft); }
 .song small.off { color: var(--warn); }
+.new { padding: 0 6px; border-radius: 4px; background: var(--ink); color: #fff; font-weight: 600; }
+#result { scroll-margin-top: 12px; }
+#stale { padding: 12px 14px; background: var(--card); border: 1px solid var(--ink); border-radius: 10px; }
+#stale p { flex: 1 1 200px; margin: 0; }
+#result-said { font-weight: 600; }
+#result-said:empty { display: none; }
 .swap-only { grid-column: 3 / -1; }
 .group button { padding: 4px 10px; font-size: .9rem; }
 .group button[aria-pressed=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
@@ -189,9 +199,9 @@ summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
 
 @media (max-width: 560px) {
   .wide { display: none; }
-  #sections li { grid-template-columns: minmax(0, 1fr) 44px; }
+  #sections li { grid-template-columns: auto minmax(0, 1fr) 44px; }
   #sections .source { grid-column: 1 / -1; grid-row: 2; }
-  #sections .icon { grid-column: 2; grid-row: 1; }
+  #sections .icon { grid-column: 3; grid-row: 1; }
   /* All three fit on one line without their dots; the chosen one is outlined and bold. */
   #sections .source { flex-wrap: nowrap; gap: 6px; }
   #sections .choice { position: relative; flex: 1 1 auto; justify-content: center; padding: 0 6px; white-space: nowrap; }
