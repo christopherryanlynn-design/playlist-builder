@@ -1,4 +1,4 @@
-import { CLASS_TOLERANCE_MS, fitClass, pickOverflow, shuffle, splitClass, swapOne, timesFromPast } from './fit.js';
+import { fillPools, CLASS_TOLERANCE_MS, fitClass, pickOverflow, shuffle, splitClass, swapOne, timesFromPast } from './fit.js';
 import { neighbours, parsePlayed, timeMix } from './mix.js';
 import { readTimes } from './read.js';
 import * as spotify from './spotify.js';
@@ -312,7 +312,7 @@ function renderSections() {
       peak.hidden = !show;
     };
     const select = el('select', { ariaLabel: `Playlist for ${label}`, onchange: pick },
-      el('option', { value: '', textContent: 'Choose a playlist' }),
+      el('option', { value: '', textContent: 'No playlist (uses the others)' }),
       ...playlistOptions(),
       ...(state.sample ? [] : [el('option', { value: RADIO, textContent: '+ Make one from a song’s Radio' })]));
     select.value = section.playlist;
@@ -795,24 +795,26 @@ async function tracksFor(id) {
 async function build() {
   const problem = setupProblem();
   if (problem) throw new Error(problem);
-  const missing = state.sections.findIndex((s) => !known(s.playlist));
-  if (missing >= 0) throw new Error(`Choose a playlist for ${labelOf(state.sections[missing])}.`);
+  if (!state.sections.some((s) => known(s.playlist))) throw new Error('Choose a playlist for at least one section. The others can use its songs.');
   if (state.extra.on && !(state.extra.songs >= 1 && state.extra.songs <= 20)) throw new Error('Choose from 1 to 20 extra songs.');
   const { sections } = state;
   const setup = [];
   const ms = (minutes) => Math.round(minutes * MIN);
   const classMs = ms(classMinutes());
-  for (const s of sections) {
-    const pool = await tracksFor(s.playlist);
+  const own = [];
+  for (const s of sections) own.push(known(s.playlist) ? await tracksFor(s.playlist) : undefined);
+  const pools = fillPools(own);
+  for (const [i, s] of sections.entries()) {
+    const pool = pools[i];
     const count = isCounted(s) && { count: { min: s.songs, max: mostSongs(s) } };
     const targetMs = count || isRange(s)
       ? { min: ms(s.minutes ?? 0), max: isTimed(s) ? ms(longestTime(s)) : classMs, timed: isTimed(s), ...count }
       : ms(s.minutes);
-    setup.push({ name: labelOf(s), targetMs, pool, last: mostSongs(s) > 1 ? pool.find((t) => t.uri === s.last) : undefined });
+    setup.push({ name: labelOf(s), targetMs, pool, last: own[i] && mostSongs(s) > 1 ? pool.find((t) => t.uri === s.last) : undefined });
   }
-  const own = $('overflow').checked && known(state.exit.playlist);
-  const exit = { pool: own ? await tracksFor(state.exit.playlist) : setup.at(-1).pool };
-  exit.song = own ? exit.pool.find((t) => t.uri === state.exit.song) : undefined;
+  const ownExit = $('overflow').checked && known(state.exit.playlist);
+  const exit = { pool: ownExit ? await tracksFor(state.exit.playlist) : setup.at(-1).pool };
+  exit.song = ownExit ? exit.pool.find((t) => t.uri === state.exit.song) : undefined;
   const extra = { songs: state.extra.on ? state.extra.songs : 0 };
   if (extra.songs && known(state.extra.playlist)) extra.pool = await tracksFor(state.extra.playlist);
   if (state.sections !== sections) return; // another class type was opened meanwhile

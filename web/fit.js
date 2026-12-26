@@ -124,6 +124,12 @@ export function pickCounted(pool, needMs, slackMs, count, rng) {
   return picked;
 }
 
+/** Each section's songs. A section without its own (undefined) can use any song from the others, once each. */
+export function fillPools(pools) {
+  const all = [...new Map(pools.flatMap((p) => p ?? []).map((t) => [t.uri, t])).values()];
+  return pools.map((p) => p ?? all);
+}
+
 const isRange = (target) => typeof target === 'object';
 /** The lengths a section can be expected to have. For a song count, that depends on its songs. */
 function expected({ targetMs, pool }, fadeMs) {
