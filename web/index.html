@@ -173,11 +173,12 @@
     </div>
     <div id="chat-threads" hidden>
       <button id="chat-new" class="primary">New message</button>
+      <p id="chat-list-status" class="hint" role="status"></p>
       <ul id="chat-list"></ul>
-      <p class="hint">Messages sent from this browser. Open one to add to it.</p>
     </div>
     <div id="chat-log" role="log"></div>
     <form id="chat-form">
+      <p id="chat-state" class="hint"></p>
       <textarea id="chat-text" rows="3" maxlength="4000" aria-label="Your message" aria-describedby="chat-note"></textarea>
       <div id="chat-shot-box" hidden>
         <div id="chat-shot-view" tabindex="0" role="group" aria-label="Your screenshot"><img id="chat-shot-img" src="data:," alt="A picture of the page"></div>

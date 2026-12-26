@@ -132,6 +132,10 @@ summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
 #chat-list { list-style: none; margin: 10px 0 0; padding: 0; }
 #chat-list button { display: block; width: 100%; margin-top: 8px; text-align: left; }
 #chat-list b, #chat-list small { display: block; }
+#chat-list .new { border-color: var(--ink); }
+#chat-list .new small { font-weight: 700; }
+#chat-state { margin: 0 0 8px; }
+#chat-state:empty, #chat-list-status:empty { display: none; }
 #chat-list span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 #chat-log p { margin: 0; padding: 9px 12px; max-width: 88%; border-radius: 10px; overflow-wrap: anywhere; white-space: pre-line; }
