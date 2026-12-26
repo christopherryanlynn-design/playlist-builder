@@ -130,6 +130,13 @@ export function fillPools(pools) {
   return pools.map((p) => p ?? all);
 }
 
+/** Puts the songs `order` (uri -> place) knows in that order, in the spots they have between them. The rest, and any in `stay`, keep theirs. */
+export function inOrder(tracks, order, stay = []) {
+  const moves = (t) => order.has(t.uri) && !stay.includes(t);
+  const sorted = tracks.filter(moves).sort((a, b) => order.get(a.uri) - order.get(b.uri));
+  return tracks.map((t) => (moves(t) ? sorted.shift() : t));
+}
+
 const isRange = (target) => typeof target === 'object';
 /** The lengths a section can be expected to have. For a song count, that depends on its songs. */
 function expected({ targetMs, pool }, fadeMs) {
@@ -180,7 +187,7 @@ export function measure(plan, targets, fadeMs = 0, classMs = add(targets)) {
 
 /**
  * sections: [{ targetMs, pool, locked: [{ index, track }] }]. With ranges, give `classMs` too.
- * A locked song with index Infinity stays last in its section.
+ * A locked song with index Infinity stays last in its section. A section can have an `order` its songs play in (see inOrder).
  * Returns { plan: [[track]], ...measure() }. When `ok` is false, it is the nearest fit found.
  * Settles for the first fit whose section changes are close; otherwise spends `polishMs` improving.
  */
@@ -210,7 +217,7 @@ export function fitClass(sections, { fadeMs = 0, exclude = new Set(), rng = Math
       const tracks = shuffle(picked, rng).map((p) => p.track);
       for (const l of locked) tracks.splice(Math.min(l.index, tracks.length), 0, l.track);
       tracks.forEach((t) => used.add(t.uri));
-      plan[i] = tracks;
+      plan[i] = sections[i].order ? inOrder(tracks, sections[i].order, locked.map((l) => l.track)) : tracks;
       return sum(tracks, fadeMs);
     };
     // Any close section will do, for variety. Allow more room only if that keeps failing.
@@ -262,17 +269,26 @@ export function fitClass(sections, { fadeMs = 0, exclude = new Set(), rng = Math
   return best;
 }
 
-/** Replaces one song and leaves the rest alone. Null when no single song keeps the timing. */
-export function swapOne(plan, sectionIndex, trackIndex, pool, targets, { fadeMs = 0, exclude = new Set(), rng = Math.random, classMs = add(targets) } = {}) {
+/**
+ * Every song that could replace one and keep the timing, with the rest left alone: [{ track, plan, ...measure() }], in random order.
+ * With an `order` (see inOrder), songs that suit that spot come first.
+ */
+export function swapOptions(plan, sectionIndex, trackIndex, pool, targets, { fadeMs = 0, exclude = new Set(), rng = Math.random, classMs = add(targets), order } = {}) {
   const inUse = new Set(plan.flat().map((t) => t.uri));
+  const options = [];
   for (const track of shuffle(pool, rng)) {
     if (inUse.has(track.uri) || exclude.has(track.uri) || track.durationMs <= 3 * fadeMs) continue;
     const next = plan.map((tracks, i) =>
       i === sectionIndex ? tracks.map((t, j) => (j === trackIndex ? track : t)) : tracks);
     const measured = measure(next, targets, fadeMs, classMs);
-    if (measured.ok) return { plan: next, ...measured };
+    if (measured.ok) options.push({ track, plan: next, ...measured });
   }
-  return null;
+  if (!order) return options;
+  const places = (tracks) => tracks.map((t) => order.get(t.uri)).filter((p) => p !== undefined);
+  const after = Math.max(-1, ...places(plan[sectionIndex].slice(0, trackIndex)));
+  const before = Math.min(Infinity, ...places(plan[sectionIndex].slice(trackIndex + 1)));
+  const suits = ({ track }) => order.get(track.uri) >= after && order.get(track.uri) <= before;
+  return [...options.filter(suits), ...options.filter((o) => !suits(o))];
 }
 
 /**

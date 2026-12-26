@@ -1,7 +1,8 @@
-import { fillPools, fitClass, measure, pickOverflow, pickSubset, splitClass, swapOne, timesFromPast } from './fit.js';
+import { fillPools, fitClass, inOrder, measure, pickOverflow, pickSubset, splitClass, swapOptions, timesFromPast } from './fit.js';
 import { artistsFrom, findNew, titleOf, Used } from './fresh.js';
 import { neighbours, parsePlayed, timeMix } from './mix.js';
 import { matchTimes } from './read.js';
+import { queryFor, songsFrom } from './songs.js';
 import { toTracks } from './spotify.js';
 import { samplePlaylists } from './sample.js';
 
@@ -96,7 +97,7 @@ const tests = {
         const about = `fade ${fadeMs}, seed ${seed}`;
         assert(r.ok && end === r.totalMs && Math.abs(end - 45 * MIN) <= 1000, `${about}: ends ${end}`);
         assert(Math.abs(starts[1][0] - 8 * MIN) <= 30_000 && Math.abs(starts[2][0] - 40 * MIN) <= 30_000, `${about}: ${starts}`);
-        const swapped = swapOne(r.plan, 1, 0, sections[1].pool, sections.map((s) => s.targetMs), { fadeMs, rng });
+        const swapped = swapOptions(r.plan, 1, 0, sections[1].pool, sections.map((s) => s.targetMs), { fadeMs, rng })[0];
         assert(!swapped || Math.abs(swapped.offMs) <= 1000, `${about}: swap`);
       }
     }
@@ -124,7 +125,7 @@ const tests = {
       const sections = classOf([8, 32, 5], 60, rng);
       const targets = sections.map((s) => s.targetMs);
       const before = fitClass(sections, { rng, polishMs: 20 });
-      const after = swapOne(before.plan, 1, 0, sections[1].pool, targets, { rng });
+      const after = swapOptions(before.plan, 1, 0, sections[1].pool, targets, { rng })[0];
       if (!after) continue;
       swapped++;
       const changed = after.plan.flat().filter((t, i) => t !== before.plan.flat()[i]);
@@ -187,7 +188,7 @@ const tests = {
           const lengths = r.plan.map((tracks, i) => tracks.reduce((t, x) => t + x.durationMs - fadeMs, 0) + (i === r.plan.length - 1 ? fadeMs : 0));
           assert(r.ok && Math.abs(lengths.reduce((a, b) => a + b, 0) - classMs) <= 1000, about);
           targets.forEach((t, i) => assert(!t.max || (lengths[i] >= t.min - 1000 && lengths[i] <= t.max + 1000), about));
-          const swapped = swapOne(r.plan, r.plan.length - 1, 0, sections.at(-1).pool, sections.map((s) => s.targetMs), { fadeMs, classMs, rng });
+          const swapped = swapOptions(r.plan, r.plan.length - 1, 0, sections.at(-1).pool, sections.map((s) => s.targetMs), { fadeMs, classMs, rng })[0];
           assert(!swapped || Math.abs(swapped.offMs) <= 1000, `${about}: swap`);
           builds++;
         }
@@ -317,6 +318,12 @@ const tests = {
     const got = [...matchTimes(words, tracks)].join(' ');
     assert(got === 't0,181000 t1,182000 t2,192000 t4,167000', got);
     assert(matchTimes([], tracks).size === 0, 'nothing read');
+    // A name it can't read is the song between its neighbours, unless a row is missing there too.
+    const odd = (time, y) => [word('~~', 300, y - 10), word(time, 900, y)];
+    const filled = [...matchTimes([...row(0, '3:01', 50), ...odd('3:02', 110), ...row(2, '3:12', 170), ...row(3, '2:58', 230)], tracks)].join(' ');
+    assert(filled.includes('t1,182000') && filled.split(' ').length === 4, filled);
+    const gap = matchTimes([...row(0, '3:01', 50), ...odd('3:02', 110), ...row(3, '2:58', 230), ...row(4, '2:47', 290)], tracks);
+    assert(gap.size === 3 && !gap.has('t1') && !gap.has('t2'), 'guessed at a gap');
   },
   'sample playlists fit the default 50 minute class, and 45 and 60'() {
     for (const minutes of [[9, 35, 6], [8, 32, 5], [11, 42, 7]]) {
@@ -379,12 +386,78 @@ const tests = {
     assert(most <= 4, `${most} searches at once`);
   },
 
+  'a section with a vibe plays in the order suggested, around locked songs'() {
+    const t = (uri) => ({ uri });
+    const order = new Map([['a', 0], ['b', 1], ['c', 2], ['d', 3]]);
+    const mixed = ['d', 'x', 'c', 'a'].map(t);
+    assert(inOrder(mixed, order).map((s) => s.uri).join('') === 'axcd', 'wrong order');
+    assert(inOrder(mixed, order, [mixed[0]]).map((s) => s.uri).join('') === 'dxac', 'a locked song moved');
+    const rng = seeded(4);
+    const sections = classOf([8, 32, 5], 24, rng);
+    sections[1].order = new Map(sections[1].pool.map((s, i) => [s.uri, i]));
+    const r = fitClass(sections, { rng });
+    const places = r.plan[1].map((s) => sections[1].order.get(s.uri));
+    assert(r.ok && places.every((p, i) => !i || p > places[i - 1]), `ok ${r.ok}, places ${places}`);
+  },
+
+  'every swap offered keeps the timing, and ones that suit the spot come first'() {
+    const same = (uri) => ({ uri, durationMs: 200_000 });
+    const plan = [[same('a'), same('b'), same('c')]];
+    const pool = [...plan[0], same('late'), { uri: 'long', durationMs: 300_000 }, same('mid'), same('unknown'), same('out')];
+    const order = new Map([['a', 0], ['mid', 1], ['b', 2], ['c', 3], ['late', 4]]);
+    const options = swapOptions(plan, 0, 1, pool, [600_000], { order, exclude: new Set(['out']), rng: seeded(1) });
+    assert(options[0].track.uri === 'mid' && options.length === 3 && options.every((o) => o.ok && o.plan[0][1] === o.track), options.map((o) => o.track.uri).join());
+  },
+
+  async 'new songs say which suggestion they came from'() {
+    const search = async (text) => (text.startsWith('Known') ? [{ uri: 'k', name: 'Known - Live', artists: ['A'], durationMs: 200_000 }] : [{ uri: 'o', name: 'Other', artists: ['B'], durationMs: 200_000 }]);
+    const ideas = [{ song: 'Known', artist: 'A' }, { song: 'Missing', artist: 'B' }];
+    const [{ picks }] = await findNew([{ min: 0, max: 3_000_000, songs: 1, ideas, artists: [], vibe: true }], new Used(), search);
+    assert(picks.get('k').idea === ideas[0] && picks.get('o').at === 1 && !picks.get('o').idea, 'wrong idea');
+  },
+
+  'song search asks for each word, and lists each song once with the best known first'() {
+    assert(queryFor('h') === '' && queryFor('!!! ??') === '', 'searched for too little');
+    assert(queryFor('Holocene by Bon I') === '(recording:"Holocene"^4 OR artist:"Holocene") AND (recording:"Bon"^4 OR artist:"Bon") AND (recording:"I"^4 OR artist:"I" OR recording:I*^4 OR artist:I*)', queryFor('Holocene by Bon I'));
+    const on = (title, name, score, releases, more) => ({ title, score, releases: Array(releases).fill({}), 'artist-credit': [{ name, joinphrase: ' & ' }, { name: 'Z' }], ...more });
+    const songs = songsFrom([on('Halo (live)', 'Cover', 100, 1), on('Halo', 'Star', 95, 30), on('Halo (remix)', 'Star', 100, 2), on('Halo', 'Film', 100, 40, { video: true }), { title: 'No artist' }]);
+    assert(JSON.stringify(songs) === JSON.stringify([{ song: 'Halo', artist: 'Star & Z' }, { song: 'Halo (live)', artist: 'Cover & Z' }]), JSON.stringify(songs));
+    assert(songsFrom(undefined).length === 0, 'no recordings');
+  },
+
   async 'a section with its own song shares only with others on that song'() {
     const search = async (text) => [{ uri: text, name: text, artists: [text.split(' ')[1]], durationMs: 200_000 }];
     const section = (song, like) => ({ min: 0, max: 3_000_000, songs: 1, ideas: song ? [{ song, artist: `${song}s` }] : [], artists: [], like });
     const found = await findNew([section('a', 'one'), section('b', 'two'), section('c', 'one'), section('d'), section('', 'three')], new Used(), search);
     const got = found.map((s) => s.pool.map((t) => t.name[0]).sort().join(''));
     assert(got.join() === 'ac,b,ac,abcd,abcd', got.join());
+  },
+
+  async 'a mixed playlist and a past class list their songs before any class is built'() {
+    const frame = document.createElement('iframe');
+    frame.src = 'index.html';
+    document.body.append(frame);
+    try {
+      await new Promise((done) => { frame.onload = done; });
+      const $ = (id) => frame.contentDocument.getElementById(id);
+      const until = async (ready, what) => {
+        for (let i = 0; !ready(); i++) {
+          assert(i < 100, what);
+          await new Promise((done) => { setTimeout(done, 50); });
+        }
+      };
+      $('sample').click(); // made-up songs, so it works signed in or out and saves nothing
+      await until(() => !$('builder').hidden, 'the page did not open');
+      for (const [panel, songs] of [['mix', 'mix-songs'], ['past', 'past-songs']]) {
+        $(`${panel}-open`).click();
+        const list = $(`${panel}-list`);
+        list.value = samplePlaylists[1].id;
+        list.dispatchEvent(new Event('change'));
+        await until(() => $(songs).children.length === samplePlaylists[1].tracks.length, `${panel}: no songs listed`);
+      }
+    } finally {
+      frame.remove();
+    }
   },
 };
 
