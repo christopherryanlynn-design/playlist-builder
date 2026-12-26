@@ -388,7 +388,11 @@ function findRadio(asked) {
 // ---- Copying a past class ----
 // She marks where each section starts and the page counts. It all stays in this browser.
 
+// What plays after class. Counted and remembered like the sections, but they don't change the setup.
 const EXIT = 'exit';
+const EXTRA = 'extra';
+const AFTER = { [EXIT]: 'Exit song', [EXTRA]: 'Extra songs' };
+const pastLabel = (s) => AFTER[s] ?? labelOf(s);
 const savePast = () => { if (!state.sample) localStorage.setItem(keyFor('pb.past'), JSON.stringify([...state.past.classes])); };
 const pastTracks = () => (state.sample ? samplePlaylists.find((p) => p.id === state.past.id)?.tracks : state.tracks.get(state.past.id)) ?? [];
 
@@ -419,7 +423,7 @@ async function choosePast(id) {
   const kept = past.classes.get(id);
   if (kept && kept.total === pastTracks().length) {
     for (const [i, sectionId] of kept.starts) {
-      const section = sectionId === EXIT ? EXIT : state.sections.find((s) => s.id === sectionId);
+      const section = AFTER[sectionId] ? sectionId : state.sections.find((s) => s.id === sectionId);
       if (section) past.starts.set(i, section);
     }
   } else if (pastTracks().length) past.starts.set(0, state.sections[0]);
@@ -430,9 +434,8 @@ function renderPast() {
   const { past } = state;
   const tracks = pastTracks();
   // A section can be removed while this is open.
-  const order = [...state.sections, EXIT];
+  const order = [...state.sections, EXIT, EXTRA];
   for (const [i, s] of past.starts) if (!order.includes(s)) past.starts.delete(i);
-  const nameOf = (s) => (s === EXIT ? 'Exit song' : labelOf(s));
   const rankAt = (i) => order.indexOf(past.starts.get(i));
   const marked = [...past.starts.keys()].sort((a, b) => a - b);
   let at = 0;
@@ -443,32 +446,35 @@ function renderPast() {
     const select = el('select', { ariaLabel: `Section that starts with ${track.name}`, onchange: (e) => {
       if (e.target.value === '') past.starts.delete(i);
       else past.starts.set(i, order[Number(e.target.value)]);
+      // The exit is one song, so whatever follows it is extra unless she marks it otherwise.
+      if (past.starts.get(i) === EXIT && i + 1 < tracks.length && ![...past.starts.values()].includes(EXTRA)) past.starts.set(i + 1, EXTRA);
       renderPast();
       $('past-songs').children[i].querySelector('select').focus();
     } },
       el('option', { value: '', textContent: '–' }),
-      ...order.flatMap((s, rank) => (rank > above && rank < below ? [el('option', { value: rank, textContent: `${nameOf(s)} starts` })] : [])));
+      ...order.flatMap((s, rank) => (rank > above && rank < below ? [el('option', { value: rank, textContent: s === EXTRA ? 'Extra songs start' : `${pastLabel(s)} starts` })] : [])));
     select.value = past.starts.has(i) ? rankAt(i) : '';
     const inside = past.starts.has(i) ? rankAt(i) : above;
     const row = songRow(track, at, select);
     row.style.setProperty('--c', inside < 0 ? 'transparent' : color(inside));
     row.classList.toggle('starts', past.starts.has(i));
+    row.querySelector('.song').title = `${track.name}, ${track.artist}`; // long ones are cut short in columns
     at += track.durationMs;
     return row;
   }));
   const parts = splitClass(tracks, past.starts);
-  $('past-sum').textContent = parts.map((p) => `${nameOf(p.section)}: ${showSongs(p.songs)}, ${clock(p.lengthMs)}`).join('\n');
+  $('past-sum').textContent = parts.map((p) => `${pastLabel(p.section)}: ${showSongs(p.songs)}, ${clock(p.lengthMs)}`).join('\n');
   const missing = (state.playlists.find((p) => p.id === past.id)?.count ?? tracks.length) - tracks.length;
   $('past-missing').textContent = missing > 0 && tracks.length
     ? `${missing} of this playlist’s entries can’t be counted: repeats, podcasts, local files or songs Spotify no longer plays.` : '';
-  $('past-use').disabled = !parts.some((p) => p.section !== EXIT && isCounted(p.section));
+  $('past-use').disabled = !parts.some((p) => !AFTER[p.section] && isCounted(p.section));
 }
 
 /** Remembers this class's marks and counts, then sets the class setup from every class counted so far. */
 function usePast() {
   const { past } = state;
   const tracks = pastTracks();
-  const idOf = (s) => (s === EXIT ? EXIT : s.id);
+  const idOf = (s) => (AFTER[s] ? s : s.id);
   const parts = splitClass(tracks, past.starts);
   past.classes.set(past.id, {
     total: tracks.length,
@@ -526,7 +532,8 @@ function renderCounted() {
   $('past-counted').hidden = !classes.size;
   $('past-classes').replaceChildren(...[...classes].map(([id, { counts, lengths }]) => {
     const name = id === EARLIER ? 'Counts already in your setup' : state.playlists.find((p) => p.id === id)?.name ?? 'A playlist that’s no longer in your list';
-    const parts = state.sections.filter((s) => counts[s.id]).map((s) => `${labelOf(s)} ${[].concat(counts[s.id]).join('–')}${lengths ? ` (${clock(lengths[s.id])})` : ''}`);
+    const parts = [...state.sections.map((s) => [s.id, labelOf(s)]), ...Object.entries(AFTER)].filter(([key]) => counts[key])
+      .map(([key, label]) => `${label} ${[].concat(counts[key]).join('–')}${lengths ? ` (${clock(lengths[key])})` : ''}`);
     const note = lengths ? '' : id === EARLIER ? '. Songs only.' : '. Songs only: choose this class again to add its minutes.';
     return el('li', {},
       el('span', { className: 'song' }, name, el('small', { textContent: parts.join(', ') + note })),
