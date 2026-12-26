@@ -17,6 +17,13 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      # Browsers keep a file for 10 minutes, so a new page could run with old scripts. A new address per
+      # release stops that. Every import of a file gets the same address, or it would load twice.
+      - name: Give this release's scripts and styles their own addresses
+        run: |
+          sed -Ei "s#(from |import\()'\./([a-z]+\.js)'#\1'./\2?v=${GITHUB_SHA::12}'#" web/*.js
+          sed -Ei "s#(src|href)=\"([a-z]+\.(js|css))\"#\1=\"\2?v=${GITHUB_SHA::12}\"#" web/*.html
+          grep -q "app.js?v=" web/index.html && grep -q "fit.js?v=" web/app.js
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
