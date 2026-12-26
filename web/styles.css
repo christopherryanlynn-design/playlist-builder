@@ -41,6 +41,7 @@ input[type=number] { width: 5.2em; }
 
 #sections { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 #sections li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 44px; gap: 8px; align-items: center; background: var(--card); padding: 10px; border-radius: 10px; border-left: 6px solid var(--c); }
+#sections.no-lists li { grid-template-columns: minmax(0, 1fr) 44px; }
 #sections input[type=text], #sections select { width: 100%; }
 .limits { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; }
 .limits > span { white-space: nowrap; }
@@ -73,6 +74,9 @@ input[type=number] { width: 5.2em; }
 .panel h3 { margin: 0; font-size: 1rem; }
 #radio ol { margin: 10px 0 14px; padding-left: 22px; }
 #radio-form { align-items: end; margin-top: 8px; }
+#like-form { align-items: end; }
+#like-status { margin: 10px 0 0; }
+#like details { margin: 6px 0 0; }
 #radio-status { margin: 10px 0; }
 #radio-songs button[aria-pressed=true] { border-color: var(--ink); font-weight: 600; }
 #radio-songs button[aria-pressed=true]::before { content: '✓ '; }
@@ -84,7 +88,7 @@ input[type=number] { width: 5.2em; }
 #fresh-form { margin-top: 12px; }
 #fresh-style { display: block; width: 100%; margin-top: 6px; }
 #fresh-lists { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
-#fresh-status:empty, #result-from:empty { display: none; }
+#like-status:empty, #fresh-status:empty, #result-from:empty { display: none; }
 #mix > select { width: 100%; margin: 12px 0; }
 #mix-sum { position: sticky; top: 0; z-index: 1; padding: 8px 0; background: var(--card); border-bottom: 1px solid var(--line); }
 #mix-sum p { margin: 0; }
