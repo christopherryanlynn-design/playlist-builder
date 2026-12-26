@@ -13,6 +13,10 @@ Each **class type** (Signature, Reset, Sculpt, or one you add) keeps its own len
 
 **Extra songs** go after the exit song, in case a section needs one more. They come from the sections' songs or a playlist you choose, and never repeat a song from the class.
 
+**Sections are numbered** in the setup, the timeline and the class, so colour is never the only way to tell them apart. The six section colours avoid red and green.
+
+**If you change the setup after building**, the class says so and offers **Build again**, and the save button reads **Save the older class**. Changing the setup back clears it. **Swap** says whether other songs had to change to keep the timing, and marks the ones it brought in **New**.
+
 **Build with new songs** makes a class that repeats nothing from the playlists you tick. Classes you've counted and playlists named for the class type, like "Signature 3", are ticked to start with. It goes by title and artist, so another version of a song counts as a repeat. A song Spotify no longer plays, or a local file, isn't checked.
 
 - **With no style**, it finds other songs by the artists in the ticked playlists. If you've marked where a class's sections start, each section uses the artists you've played in it.
@@ -58,6 +62,10 @@ With the app running, open http://127.0.0.1:8888/tests.html.
 | `web/screenshot.js` | Draws a picture of the page for a feedback message. |
 | `web/sample.js` | Made-up songs for trying it without an account. |
 | `serve.py` | Local web server, reachable only from this computer. |
+
+## Design help
+
+[Impeccable](https://impeccable.style) 4.13.21 (Apache 2.0) is a design skill for Claude Code, in `.claude/skills/impeccable` and `.claude/agents`. It isn't part of the app or the live site. In Claude Code, type `/impeccable critique` or `/impeccable audit` and the part of the page to look at. Its automatic check after each edit isn't installed. Its telemetry is off, in `.impeccable/config.json`. To update it, run `npx impeccable update`.
 
 ## Feedback window
 

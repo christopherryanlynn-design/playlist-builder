@@ -188,6 +188,11 @@
 
     <section id="result" hidden aria-labelledby="result-title">
       <h2 id="result-title" tabindex="-1"></h2>
+      <div id="stale" class="row" hidden>
+        <p><b>Your setup changed.</b> This class was built before that.</p>
+        <button id="stale-build" class="primary">Build again</button>
+      </div>
+      <p id="result-said" role="status"></p>
       <p id="result-note"></p>
       <p id="result-from" class="hint"></p>
       <div id="timeline" aria-hidden="true"></div>
@@ -197,7 +202,7 @@
       </div>
       <form id="save" class="row">
         <label class="grow">Playlist name <input id="name" required maxlength="100"></label>
-        <button class="primary">Save to Spotify</button>
+        <button id="save-go" class="primary">Save to Spotify</button>
       </form>
       <p id="saved" role="status"></p>
     </section>

@@ -1,2 +1,10 @@
-.claude/
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/impeccable/
+!.claude/agents/
+.claude/agents/*
+!.claude/agents/impeccable-*.md
+.impeccable/*
+!.impeccable/config.json
 __pycache__/
