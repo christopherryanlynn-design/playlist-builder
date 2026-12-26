@@ -41,6 +41,8 @@ const state = {
   fresh: { style: '', ticked: {} }, // the style typed, and playlists she ticked or unticked: id -> true or false
   locked: new Set(),
   removed: new Set(),
+  undo: [], // the class before each swap or shuffle since it was built, newest last (see keepForUndo)
+  cuts: [], // sections removed since the last build, newest last: { section, index, label }
   asked: '', // what the AI model was asked for the class on show, in full
   newSongs: false, // the class on show was built from new songs, not her playlists
   unsaved: null, // a playlist that was created but whose songs failed to save
@@ -338,8 +340,31 @@ const renderSources = () => {
   $('like').hidden = !state.sections.some(hasLike);
 };
 
+function removeSection(section) {
+  if (state.radio?.section === section) closeRadio();
+  const index = state.sections.indexOf(section);
+  state.cuts.push({ section, index, label: labelOf(section) });
+  state.sections.splice(index, 1);
+  learnTimes();
+  remember();
+  renderSections();
+  $('sections').querySelector('.cut button').focus({ preventScroll: true });
+}
+function undoRemove() {
+  const { section, index } = state.cuts.pop();
+  state.sections.splice(index, 0, section);
+  learnTimes();
+  remember();
+  renderSections();
+  sectionRow(state.sections.indexOf(section)).querySelector('.icon').focus();
+}
+/** Stands where the last removed section was. */
+const cutRow = ({ label }) => el('li', { className: 'cut' }, el('span', { textContent: `${label} removed.` }),
+  el('button', { textContent: 'Undo', ariaLabel: `Undo removing ${label}`, onclick: undoRemove }));
+const sectionRow = (i) => $('sections').querySelectorAll('li:not(.cut)')[i];
+
 function renderSections() {
-  $('sections').replaceChildren(...state.sections.map((section, i) => {
+  const rows = state.sections.map((section, i) => {
     const label = labelOf(section);
     const choose = (kind) => {
       setSource(section, kind);
@@ -400,7 +425,7 @@ function renderSections() {
       numberTag(i),
       el('input', { type: 'text', value: section.name, maxLength: 40, ariaLabel: `Name of section ${i + 1}`, oninput: (e) => { section.name = e.target.value; remember(); } }),
       el('div', { className: 'source', role: 'radiogroup', ariaLabel: `Where ${label} gets its songs` }, ...choices),
-      el('button', { className: 'icon quiet', textContent: '✕', ariaLabel: `Remove ${label}`, title: 'Remove section', disabled: state.sections.length === 1, onclick: () => { if (state.radio?.section === section) closeRadio(); state.sections.splice(i, 1); learnTimes(); remember(); renderSections(); } }),
+      el('button', { className: 'icon quiet', textContent: '✕', ariaLabel: `Remove ${label}`, title: 'Remove section', disabled: state.sections.length === 1, onclick: () => removeSection(section) }),
       songRow,
       select,
       follows,
@@ -412,7 +437,10 @@ function renderSections() {
           time('minutes', { placeholder: 'any', ariaLabel: `Time for ${label}, or the shortest it can be`, oninput: typed('minutes', parseTime) }), ' to ',
           time('max', { placeholder: 'max', ariaLabel: `Longest ${label} can be, if it can vary`, oninput: typed('max', parseTime) }), ' min'),
         peak));
-  }));
+  });
+  const cut = state.cuts.at(-1);
+  if (cut) rows.splice(cut.index, 0, cutRow(cut));
+  $('sections').replaceChildren(...rows);
   renderSources();
   renderSum();
   renderExit();
@@ -475,7 +503,7 @@ function closeRadio() {
 }
 
 /** Back to the section that was waiting: the message at the top may be off the screen. */
-const showSection = (section) => $('sections').children[state.sections.indexOf(section)]?.querySelector('select').focus();
+const showSection = (section) => sectionRow(state.sections.indexOf(section))?.querySelector('select').focus();
 
 let looking = null;
 /** Looks for a playlist made since the list was last read, and gives it to the waiting section. */
@@ -934,7 +962,7 @@ async function tracksFor(id) {
 function needPlaylists() {
   const i = state.sections.findIndex((s) => sourceKind(s) === 'playlist' && !known(s.playlist));
   if (i < 0) return;
-  $('sections').children[i].querySelector('select').focus();
+  sectionRow(i).querySelector('select').focus();
   throw new Error(`Choose a playlist for ${labelOf(state.sections[i])}, or choose something else for it.`);
 }
 
@@ -999,6 +1027,9 @@ async function build(found = new Map(), { asked = '', allNew = false, made = set
   if (twice) throw new Error(`${twice.name} is chosen in two places. Pick a different song for one of them.`);
   state.locked.clear();
   state.removed.clear();
+  state.undo = [];
+  state.cuts = [];
+  $('sections').querySelector('.cut')?.remove();
   const fadeMs = fadeSeconds() * 1000;
   state.result = null;
   state.newSongs = found.size > 0;
@@ -1047,7 +1078,7 @@ async function buildFresh(radio) {
   const made = setupKey(!radio);
   const untyped = radio && sections.find((s) => hasLike(s) && !s.like.trim());
   if (untyped) {
-    $('sections').children[sections.indexOf(untyped)].querySelector('.like input').focus();
+    sectionRow(sections.indexOf(untyped)).querySelector('.like input').focus();
     throw new Error(`Type a song for ${labelOf(untyped)}, or choose something else for it.`);
   }
   if (radio) needPlaylists();
@@ -1171,7 +1202,32 @@ function extrasFor(before = []) {
   return extras;
 }
 
+/** Call before changing the songs. `what` names the change on the button and `back` says what undoing it did. */
+function keepForUndo(what, back) {
+  const { result, locked, removed } = state;
+  // Swapping and unlocking change these two in place.
+  const kept = { ...result, setup: result.setup.map((s) => ({ ...s })), exit: { ...result.exit }, added: new Set() };
+  state.undo.push({ what, back, result: kept, locked: new Set(locked), removed: new Set(removed) });
+}
+function undo() {
+  const { back, result, locked, removed } = state.undo.pop();
+  // A song in both classes keeps the lock it has now.
+  const now = new Set(state.result.plan.flat().map((t) => t.uri));
+  for (const { uri } of result.plan.flat()) if (now.has(uri)) locked[state.locked.has(uri) ? 'add' : 'delete'](uri);
+  for (const s of result.setup) if (s.last && !locked.has(s.last.uri)) s.last = undefined;
+  Object.assign(state, { result, locked, removed, unsaved: null });
+  // The exit song may have been turned on or off since.
+  result.overflow = overflowFor(result.overflow);
+  result.extras = extrasFor(result.extras);
+  $('saved').textContent = '';
+  renderResult();
+  $('result-said').textContent = back;
+  showResult();
+}
+const keepForSwap = (old) => keepForUndo('swap', `Undid the swap. ${old.name} is back.`);
+
 function swapExtra(old) {
+  keepForSwap(old);
   const before = songsIn(state.result);
   state.removed.add(old.uri);
   state.result.extras = extrasFor(state.result.extras);
@@ -1189,6 +1245,7 @@ function changeOverflow() {
 }
 
 function swapOverflow(old) {
+  keepForSwap(old);
   const before = songsIn(state.result);
   state.removed.add(old.uri);
   if (state.result.exit.song?.uri === old.uri) state.result.exit.song = undefined;
@@ -1219,6 +1276,7 @@ function swap(sectionIndex, trackIndex) {
   const { plan, setup, fadeMs, classMs } = state.result;
   const before = songsIn(state.result);
   const old = plan[sectionIndex][trackIndex];
+  keepForSwap(old);
   state.removed.add(old.uri);
   state.locked.delete(old.uri);
   if (setup[sectionIndex].last?.uri === old.uri) setup[sectionIndex].last = undefined;
@@ -1337,6 +1395,8 @@ function renderResult() {
   const saveButton = $('save-go');
   saveButton.disabled = state.sample || !totalMs;
   saveButton.title = state.sample ? 'Sign in with Spotify to save' : '';
+  $('undo').hidden = !state.undo.length;
+  $('undo').textContent = `Undo ${state.undo.at(-1)?.what}`;
   renderRules();
   renderStale();
 }
@@ -1464,6 +1524,8 @@ function openSetup() {
   state.exit = { playlist: sample ? 'exit' : '', song: '', ...(!sample && readSetup('pb.exit')) };
   state.extra = { on: true, songs: 3, playlist: '', ...(!sample && readSetup('pb.extra')) };
   state.result = null;
+  state.undo = [];
+  state.cuts = [];
   state.past = { id: '', starts: new Map(), classes: sample ? new Map() : loadPast(state.sections) };
   state.fresh = { style: '', ticked: {}, ...(!sample && readSaved(keyFor('pb.fresh'))) };
   // Naming one song is the quickest way to a class, so a setup with nothing chosen starts there.
@@ -1552,7 +1614,7 @@ $('add-section').onclick = () => {
   state.sections.push({ id: crypto.randomUUID(), name: '', songs: 1, playlist: '' });
   remember();
   renderSections();
-  $('sections').lastElementChild.querySelector('input').focus();
+  sectionRow(state.sections.length - 1).querySelector('input').focus();
 };
 $('past-open').onclick = openPast;
 $('past-close').onclick = () => { $('past').hidden = true; $('past-open').focus(); };
@@ -1597,12 +1659,15 @@ $('fresh-style').oninput = (e) => { state.fresh.style = e.target.value; saveFres
 $('fresh-form').onsubmit = (e) => { e.preventDefault(); busy(e.submitter ?? $('fresh-build'), 'Building…', () => buildFresh(false)); };
 $('again').onclick = () => {
   say('');
-  $('result-said').textContent = '';
+  keepForUndo('shuffle', 'Undid the shuffle. The songs from before it are back.');
   const fit = fitAround(isLocked);
   state.result.overflow = []; // new songs after class too
   state.result.extras = [];
   setResult(fit);
+  $('result-said').textContent = 'Shuffled the unlocked songs.';
+  showResult();
 };
+$('undo').onclick = undo;
 $('save').onsubmit = (e) => {
   e.preventDefault();
   busy($('save-go'), 'Saving…', save).then(renderStale);

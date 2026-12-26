@@ -18,6 +18,8 @@ Each **class type** (Signature, Reset, Sculpt, or one you add) keeps its own len
 
 **If you change the setup after building**, the class says so and offers **Build again**, and the save button reads **Save the older class**. Changing the setup back clears it. **Swap** says whether other songs had to change to keep the timing, and marks the ones it brought in **New**.
 
+**Undo** takes back swaps and shuffles one at a time, newest first, until the class is built again. A removed section leaves a line in its place with its own **Undo**, until the next build or a change of class type.
+
 **Build with new songs** makes a class that repeats nothing from the playlists you tick. Classes you've counted and playlists named for the class type, like "Signature 3", are ticked to start with. It goes by title and artist, so another version of a song counts as a repeat. A song Spotify no longer plays, or a local file, isn't checked.
 
 - **With no style**, it finds other songs by the artists in the ticked playlists. If you've marked where a class's sections start, each section uses the artists you've played in it.
