@@ -1,4 +1,4 @@
-import { CLASS_TOLERANCE_MS, fillPools, fitClass, pickOverflow, shuffle, splitClass, swapOne, timesFromPast } from './fit.js';
+import { CLASS_TOLERANCE_MS, SECTION_TOLERANCE_MS, fillPools, fitClass, pickOverflow, shuffle, splitClass, swapOne, timesFromPast } from './fit.js';
 import { neighbours, parsePlayed, timeMix } from './mix.js';
 import { readTimes } from './read.js';
 import * as spotify from './spotify.js';
@@ -42,6 +42,7 @@ const state = {
   fresh: { style: '', ticked: {} }, // the style typed, and playlists she ticked or unticked: id -> true or false
   locked: new Set(),
   removed: new Set(),
+  asked: '', // what the AI model was asked for the class on show, in full
   newSongs: false, // the class on show was built from new songs, not her playlists
   unsaved: null, // a playlist that was created but whose songs failed to save
 };
@@ -103,6 +104,7 @@ function loadPast(sections) {
   return new Map([[EARLIER, { total: 0, starts: [], counts }]]);
 }
 const remember = () => {
+  renderRules();
   if (state.sample) return;
   localStorage.setItem(keyFor('pb.class'), JSON.stringify(state.sections));
   localStorage.setItem(keyFor('pb.exit'), JSON.stringify(state.exit));
@@ -183,6 +185,7 @@ function renderFade() {
   const seconds = fadeSeconds();
   $('fade-title').textContent = seconds ? `Crossfade: ${seconds} seconds` : 'Crossfade: off';
   $('reminder').textContent = spotifySettings(seconds);
+  renderRules();
 }
 const classMinutes = () => Number($('length').value);
 
@@ -855,7 +858,7 @@ async function tracksFor(id) {
 }
 
 /** With `fresh` (section -> songs), the class is built from those songs instead of her playlists. */
-async function build(fresh) {
+async function build(fresh, asked = '') {
   const problem = setupProblem();
   if (problem) throw new Error(problem);
   if (!fresh && !state.sections.some((s) => known(s.playlist))) throw new Error('Choose a playlist for at least one section. The others can use its songs.');
@@ -889,6 +892,7 @@ async function build(fresh) {
   const fadeMs = fadeSeconds() * 1000;
   state.result = null;
   state.newSongs = Boolean(fresh);
+  state.asked = asked;
   for (const t of setup.map((s) => s.last).filter(Boolean)) state.locked.add(t.uri);
   const first = setup.map((s) => ({ ...s, locked: s.last ? [{ index: Infinity, track: s.last }] : [] }));
   setResult(fitClass(first, { fadeMs, classMs, exclude: new Set(exit.song && [exit.song.uri]) }), { setup, fadeMs, classMs, exit, extra });
@@ -905,7 +909,7 @@ async function build(fresh) {
 /** The playlists whose songs aren't repeated: classes she's counted and ones named for this type, unless she says otherwise. */
 const isTicked = (p) => state.fresh.ticked[p.id] ?? (state.past.classes.has(p.id) || hasName(p.name, typeName()));
 const oldPlaylists = () => state.playlists.filter((p) => !p.bySpotify);
-const saveFresh = () => localStorage.setItem(keyFor('pb.fresh'), JSON.stringify(state.fresh));
+const saveFresh = () => { renderRules(); localStorage.setItem(keyFor('pb.fresh'), JSON.stringify(state.fresh)); };
 
 function openFresh() {
   $('fresh').hidden = false;
@@ -942,9 +946,10 @@ async function buildFresh() {
     }
     const { all, bySection } = artistsFrom(classes);
     let ideas = [];
+    let asked = '';
     if (style) {
       status('Getting song ideas for that style. This can take a minute…');
-      ideas = await styleIdeas(style, sections);
+      ({ ideas, asked = '' } = await styleIdeas(style, sections));
     }
     const wanted = sections.map((s, i) => {
       const own = bySection.get(s.id) ?? [];
@@ -958,18 +963,19 @@ async function buildFresh() {
     const found = await findNew(wanted, used, (text) => spotify.findSongs(text, SEARCH_MOST), { onSection: (i) => status(`Finding songs for ${names[i]}…`) });
     if (state.sections !== sections) return; // another class type was opened meanwhile
     if (!found.some((f) => f.pool.length)) throw new Error('No new songs found. Try another style, or tick a playlist with more artists.');
-    await build(new Map(sections.map((s, i) => [s, found[i]?.pool])));
+    await build(new Map(sections.map((s, i) => [s, found[i]?.pool])), asked);
     if (style) $('name').value = `${typeName()} ${classMinutes()} min class, ${style.slice(0, 50)}, ${today()}`;
     const mixed = names.filter((_, i) => found[i].byArtists);
     $('result-from').textContent = `All new: nothing here is in the ${old.length === 1 ? 'playlist' : `${old.length} playlists`} you ticked. ${style
       ? `Songs were suggested for “${style}”.${mixed.length ? ` There weren’t enough for ${mixed.join(', ')}, so your ticked playlists’ artists filled in.` : ''}`
       : 'They’re other songs by the artists in those playlists.'}`;
+    renderRules();
   } finally {
     status('');
   }
 }
 
-/** Song ideas for each section: [[{ song, artist }]]. Only words she typed are sent. */
+/** { ideas, asked }: song ideas for each section, [[{ song, artist }]], and the whole prompt they came from. Only words she typed are sent. */
 async function styleIdeas(style, sections) {
   let answer;
   try {
@@ -979,7 +985,7 @@ async function styleIdeas(style, sections) {
     throw new Error('Couldn’t reach the server that suggests songs. Try again in a minute, or leave the style blank.');
   }
   if (!answer.ok || !answer.data.ok) throw new Error(answer.status === 403 ? 'This Spotify account can’t ask for a style. Leave it blank to use your own artists.' : answer.data.say || 'Couldn’t get song ideas. Try again, or leave the style blank.');
-  return answer.data.ideas;
+  return answer.data;
 }
 
 /** Songs that can't be used in class: the ones swapped out, and the exit song. */
@@ -1174,6 +1180,7 @@ function renderResult() {
   const saveButton = $('save').querySelector('button');
   saveButton.disabled = state.sample || !totalMs;
   saveButton.title = state.sample ? 'Sign in with Spotify to save' : '';
+  renderRules();
 }
 
 async function save() {
@@ -1200,6 +1207,54 @@ async function save() {
   $('saved').replaceChildren('Saved. ',
     link?.startsWith('https://open.spotify.com/') ? el('a', { href: link, target: '_blank', rel: 'noopener', textContent: `Open ${pending.playlist.name}` }) : pending.playlist.name,
     `. ${spotifySettings(fadeMs / 1000)}`);
+}
+
+// ---- What shapes a playlist ----
+
+/** The rules the page always follows, what's set now, and what went into the class on show. Written only while it's open. */
+function renderRules() {
+  if (!$('rules').open) return;
+  const { sections, exit, extra, past, sample, result } = state;
+  const fill = (id, lines) => $(id).replaceChildren(...lines.filter(Boolean).map((text) => el('li', { textContent: text })));
+  const nameOf = (id) => listName(state.playlists.find((p) => p.id === id));
+  const seconds = (ms) => `${ms / 1000} second${ms === 1000 ? '' : 's'}`;
+
+  fill('rules-always', [
+    `Class ends within ${seconds(CLASS_TOLERANCE_MS)} of its length. This comes first.`,
+    'Songs play whole. They’re never cut, sped up or mixed.',
+    `A section set to one time ends within ${seconds(SECTION_TOLERANCE_MS)} of plan. A range of time or songs is kept to exactly.`,
+    'No song is used twice, including in the exit and extra songs. Another version of it counts as a different song, except in a class of new songs.',
+    'Any song that fits can be picked, in any order. The page doesn’t know a song’s speed, energy or lyrics, so those come from the playlists you choose, or the style you ask for.',
+    'Podcasts, local files, repeats and songs Spotify can’t play are skipped.',
+    'If nothing fits, you get the closest class, with the sections that miss marked.',
+  ]);
+
+  const anyList = sections.some((s) => known(s.playlist));
+  fill('rules-now', [
+    `${sample ? '' : `${typeName()}, `}${classMinutes()} minutes, ${spotifyFade()}.${fadeSeconds() ? ` Songs shorter than ${3 * fadeSeconds()} seconds are skipped.` : ''}`,
+    !anyList && 'No section has a playlist yet. At least one needs one, unless you build with new songs.',
+    ...sections.map((s) => {
+      const last = known(s.playlist) && mostSongs(s) > 1 && (state.tracks.get(s.playlist) ?? []).find((t) => t.uri === s.last);
+      return `${labelOf(s)}: ${sectionTime(s) || 'no time or songs set'}${s.fromPast ? ' (time learned from past classes)' : ''}${anyList ? ', from ' : ''}${!anyList ? '' : known(s.playlist) ? nameOf(s.playlist) : 'the other sections’ playlists'}${last ? `, ending on ${last.name}` : ''}.`;
+    }),
+    $('overflow').checked ? `Exit song: from ${known(exit.playlist) ? nameOf(exit.playlist) : 'the last section’s playlist'}, long enough for ${OVERFLOW_MS / MIN} more minutes if it can be.` : 'No exit song.',
+    extra.on ? `Extra songs: ${extra.songs || 'no number set'}, from ${known(extra.playlist) ? nameOf(extra.playlist) : 'your sections’ playlists'}.` : 'No extra songs.',
+    past.classes.size && `${past.classes.size} past ${past.classes.size === 1 ? 'class has' : 'classes have'} been counted. They set the number of songs in each section, and any times you haven’t typed.`,
+    !sample && `Build with new songs: ${state.fresh.style.trim() ? `style “${state.fresh.style.trim()}”` : 'no style'}, repeating nothing from ${oldPlaylists().filter(isTicked).map(listName).join(', ') || 'any playlist (none ticked)'}. It uses the sections and times above, not their playlists.`,
+  ]);
+
+  $('rules-class').hidden = !result;
+  $('rules-asked').hidden = !result || !state.asked;
+  if (!result) return;
+  const songs = new Map([...result.setup.flatMap((s) => s.pool), ...result.exit.pool, ...(result.extra.pool ?? []), ...result.plan.flat()].map((t) => [t.uri, t.name]));
+  const names = (uris) => [...uris].map((uri) => songs.get(uri)).filter(Boolean).join(', ');
+  fill('rules-made', [
+    state.newSongs ? $('result-from').textContent || 'Built from new songs.' : 'Built from your playlists.',
+    `Timed for ${result.fadeMs ? `${result.fadeMs / 1000} second crossfade` : 'no crossfade'}.`,
+    state.locked.size ? `Locked, so they stay: ${names(state.locked)}.` : 'No songs locked.',
+    state.removed.size ? `Swapped out, so they won’t come back until you build again: ${names(state.removed)}.` : 'No songs swapped out.',
+  ]);
+  $('rules-prompt').textContent = state.asked;
 }
 
 /** What's on the page, for a feedback report. Section names and times, never playlists or songs. */
@@ -1254,6 +1309,7 @@ function openSetup() {
   $('past').hidden = true;
   $('mix').hidden = true;
   $('result').hidden = true;
+  state.asked = '';
   closeRadio();
   remember(); // keeps the section ids the counted classes refer to
   savePast();
@@ -1320,6 +1376,7 @@ $('fades').onchange = () => {
 $('overflow').onchange = () => {
   localStorage.setItem('pb.overflow', $('overflow').checked ? 'on' : 'off');
   renderExit();
+  renderRules();
   if (state.result) changeOverflow();
 };
 $('add-section').onclick = () => {
@@ -1362,6 +1419,7 @@ const cameBack = () => { if (state.radio && !document.hidden) findRadio(false).c
 document.addEventListener('visibilitychange', cameBack);
 window.addEventListener('focus', cameBack);
 $('build').onclick = () => busy($('build'), 'Building…', () => build());
+$('rules').ontoggle = renderRules;
 $('fresh-open').onclick = openFresh;
 $('fresh-close').onclick = () => { $('fresh').hidden = true; $('fresh-open').focus(); };
 $('fresh-style').oninput = (e) => { state.fresh.style = e.target.value; saveFresh(); };

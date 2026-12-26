@@ -118,6 +118,21 @@
       <button id="mix-open" class="quiet">Time a mixed playlist</button>
     </div>
     <p id="reminder" class="hint"></p>
+    <details id="rules">
+      <summary>What shapes your playlist</summary>
+      <h3>Rules it always follows</h3>
+      <ul id="rules-always"></ul>
+      <h3>Your settings, for the next build</h3>
+      <ul id="rules-now"></ul>
+      <div id="rules-class" hidden>
+        <h3>The class below</h3>
+        <ul id="rules-made"></ul>
+        <details id="rules-asked" hidden>
+          <summary>Exactly what the AI model was asked</summary>
+          <pre id="rules-prompt"></pre>
+        </details>
+      </div>
+    </details>
 
     <div id="fresh" class="panel" hidden>
       <h3 id="fresh-title" tabindex="-1">Build with new songs</h3>
