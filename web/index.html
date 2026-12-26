@@ -51,7 +51,11 @@
       <p class="hint">Set each section by songs, by time, or both. If it can vary, fill in both boxes, like 3 to 4.</p>
       <div id="past" class="panel" hidden>
         <h3 id="past-title" tabindex="-1">Copy a past class</h3>
-        <p class="hint">Choose a class you’ve taught and mark the song where each section starts. The number of songs in each section is copied to your setup.</p>
+        <p class="hint">Choose a class you’ve taught and mark the song where each section starts. The number of songs in each section is copied to your setup. Count more classes to turn the numbers into ranges.</p>
+        <div id="past-counted" hidden>
+          <h4>Classes counted</h4>
+          <ul id="past-classes"></ul>
+        </div>
         <select id="past-list" aria-label="Past class"></select>
         <div class="group"><ul id="past-songs"></ul></div>
         <p id="past-sum" role="status"></p>

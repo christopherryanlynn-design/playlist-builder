@@ -46,6 +46,9 @@ input[type=number] { width: 5.2em; }
 #exit select { flex: 1 1 220px; min-width: 0; }
 #sections .limits input { width: 4.2em; padding-inline: 8px; text-align: center; }
 #past > select { width: 100%; margin: 12px 0; }
+#past h4 { margin: 14px 0 0; font-size: .95rem; }
+#past-classes { margin: 0; padding: 0; list-style: none; }
+#past-classes li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0; }
 #past-songs { max-height: 420px; overflow-y: auto; }
 #past-songs li { grid-template-columns: 3.6em minmax(0, 1fr) minmax(0, 13em); border-left: 6px solid var(--c); }
 #past-songs li.starts select { border-color: var(--accent); font-weight: 600; }

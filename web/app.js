@@ -6,12 +6,12 @@ import { refreshFeedback, setUpFeedback } from './feedback.js';
 const MIN = 60_000;
 // Corey's class. `minutes`/`max` and `songs`/`maxSongs` are ranges; a section needs one or both.
 const DEFAULTS = [
-  { name: 'Breathwork', minutes: 1.5, max: 2, playlist: '' },
-  { name: 'Warm Up Flow', songs: 1, playlist: '' },
-  { name: 'Progressive Build', songs: 6, playlist: '' },
-  { name: 'Steady Flow', songs: 3, maxSongs: 4, playlist: '' },
-  { name: 'Final Push', songs: 2, maxSongs: 3, playlist: '' },
-  { name: 'Feet in Straps', minutes: 3, max: 5, songs: 1, playlist: '' },
+  { id: 'breath', name: 'Breathwork', minutes: 1.5, max: 2, playlist: '' },
+  { id: 'warm', name: 'Warm Up Flow', songs: 1, playlist: '' },
+  { id: 'build', name: 'Progressive Build', songs: 6, playlist: '' },
+  { id: 'steady', name: 'Steady Flow', songs: 3, maxSongs: 4, playlist: '' },
+  { id: 'push', name: 'Final Push', songs: 2, maxSongs: 3, playlist: '' },
+  { id: 'straps', name: 'Feet in Straps', minutes: 3, max: 5, songs: 1, playlist: '' },
 ];
 const SAMPLE_PICKS = ['breath', 'warm', 'main', 'steady', 'push', 'cool'];
 const OVERFLOW_MS = 2 * MIN; // how far past its end a class can run
@@ -25,7 +25,7 @@ const state = {
   exit: loadExit(),
   tracks: new Map(), // playlist id -> songs
   result: null, // { plan, ends, ..., setup, fadeMs, classMs, exit, overflow }: setup is the sections it was built from
-  past: { id: '', starts: new Map(), counts: new Map() }, // the past class on show, and each class's song counts
+  past: { id: '', starts: new Map(), classes: new Map() }, // the past class on show, and every class counted (see loadPast)
   radio: null, // the section waiting for a playlist made from a song's Radio
   locked: new Set(),
   removed: new Set(),
@@ -35,9 +35,40 @@ const state = {
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem('pb.class'));
-    if (Array.isArray(saved) && saved.length) return saved;
+    if (Array.isArray(saved) && saved.length) return withIds(saved);
   } catch { /* unreadable settings: start from the defaults */ }
   return structuredClone(DEFAULTS);
+}
+/** Setups saved before sections had ids get them here, by name where possible. */
+function withIds(sections) {
+  const used = new Set(sections.map((s) => s.id));
+  for (const s of sections.filter((x) => !x.id)) {
+    const id = DEFAULTS.find((d) => d.name === s.name)?.id;
+    s.id = id && !used.has(id) ? id : crypto.randomUUID();
+    used.add(s.id);
+  }
+  return sections;
+}
+
+const EARLIER = 'earlier'; // counts copied before the page kept a list of classes
+/**
+ * The classes counted so far: playlist id -> { total, starts: [[song index, section id]], counts: { section id: songs } }.
+ * Only her marks and counts are kept; names and songs are read from Spotify each time.
+ */
+function loadPast(sections) {
+  try {
+    const saved = JSON.parse(localStorage.getItem('pb.past'));
+    if (Array.isArray(saved)) return new Map(saved);
+  } catch { /* unreadable: start again */ }
+  if (!localStorage.getItem('pb.class')) return new Map();
+  const changed = sections.some((s) => {
+    const was = DEFAULTS.find((d) => d.id === s.id);
+    return was && ((s.songs || 0) !== (was.songs ?? 0) || (s.maxSongs || 0) !== (was.maxSongs ?? 0));
+  });
+  if (!changed) return new Map();
+  const counts = {};
+  for (const s of sections) if (s.songs) counts[s.id] = s.maxSongs ? [s.songs, s.maxSongs] : s.songs;
+  return new Map([[EARLIER, { total: 0, starts: [], counts }]]);
 }
 function loadExit() {
   try {
@@ -273,7 +304,7 @@ function renderSections() {
   }));
   renderSum();
   renderExit();
-  if (!$('past').hidden) renderPast();
+  if (!$('past').hidden) { renderCounted(); renderPast(); }
 }
 
 // ---- A playlist from a song's Radio ----
@@ -330,6 +361,7 @@ function findRadio(asked) {
 // She marks where each section starts and the page counts. It all stays in this browser.
 
 const EXIT = 'exit';
+const savePast = () => { if (!state.sample) localStorage.setItem('pb.past', JSON.stringify([...state.past.classes])); };
 const pastTracks = () => (state.sample ? samplePlaylists.find((p) => p.id === state.past.id)?.tracks : state.tracks.get(state.past.id)) ?? [];
 
 function openPast() {
@@ -337,6 +369,7 @@ function openPast() {
   $('past-list').replaceChildren(el('option', { value: '', textContent: 'Choose a past class' }), ...playlistOptions());
   $('past-list').value = known(past.id) ? past.id : '';
   $('past').hidden = false;
+  renderCounted();
   renderPast();
   $('past-title').focus();
 }
@@ -355,7 +388,13 @@ async function choosePast(id) {
     return;
   }
   if (past.id !== id) return; // another class was chosen meanwhile
-  if (pastTracks().length) past.starts.set(0, state.sections[0]);
+  const kept = past.classes.get(id);
+  if (kept && kept.total === pastTracks().length) {
+    for (const [i, sectionId] of kept.starts) {
+      const section = sectionId === EXIT ? EXIT : state.sections.find((s) => s.id === sectionId);
+      if (section) past.starts.set(i, section);
+    }
+  } else if (pastTracks().length) past.starts.set(0, state.sections[0]);
   renderPast();
 }
 
@@ -397,26 +436,51 @@ function renderPast() {
   $('past-use').disabled = !parts.some((p) => p.section !== EXIT && isCounted(p.section));
 }
 
-/** Sets each section's song count from every class counted so far: one number, or the range they cover. */
+/** Remembers this class's marks and counts, then sets the class setup from every class counted so far. */
 function usePast() {
   const { past } = state;
-  past.counts.set(past.id, splitClass(pastTracks(), past.starts));
-  const seen = [...past.counts.values()].flat();
+  const tracks = pastTracks();
+  const idOf = (s) => (s === EXIT ? EXIT : s.id);
+  past.classes.set(past.id, {
+    total: tracks.length,
+    starts: [...past.starts].map(([i, s]) => [i, idOf(s)]),
+    counts: Object.fromEntries(splitClass(tracks, past.starts).map((p) => [idOf(p.section), p.songs])),
+  });
+  recount();
+  $('past-list').value = '';
+  choosePast('');
+  $('message').scrollIntoView({ block: 'nearest' });
+}
+
+/** One number where the classes agree, else the range they cover. */
+function recount() {
+  const { classes } = state.past;
   const changed = [];
   for (const s of state.sections.filter(isCounted)) {
-    const songs = seen.filter((p) => p.section === s).map((p) => p.songs);
+    const songs = [...classes.values()].flatMap((c) => c.counts[s.id] ?? []);
     if (!songs.length) continue;
     s.songs = Math.min(...songs);
     s.maxSongs = Math.max(...songs) > s.songs ? Math.max(...songs) : undefined;
     changed.push(`${labelOf(s)} ${showSongs(s.songs, s.maxSongs)}`);
   }
+  savePast();
   remember();
   renderSections();
-  const classes = past.counts.size;
-  say(`Set from ${classes} class${classes === 1 ? '' : 'es'}: ${changed.join(', ')}. ${classes === 1 ? 'Choose another past class to turn these into ranges.' : ''}`.trim());
-  $('past-list').value = '';
-  choosePast('');
-  $('message').scrollIntoView({ block: 'nearest' });
+  renderCounted();
+  say(classes.size ? `Set from ${classes.size} class${classes.size === 1 ? '' : 'es'}: ${changed.join(', ')}.`
+    : 'No classes counted now. Your setup keeps its last counts.');
+}
+
+function renderCounted() {
+  const { classes } = state.past;
+  $('past-counted').hidden = !classes.size;
+  $('past-classes').replaceChildren(...[...classes].map(([id, { counts }]) => {
+    const name = id === EARLIER ? 'Counts already in your setup' : state.playlists.find((p) => p.id === id)?.name ?? 'A playlist that’s no longer in your list';
+    const parts = state.sections.filter((s) => counts[s.id]).map((s) => `${labelOf(s)} ${[].concat(counts[s.id]).join('–')}`);
+    return el('li', {},
+      el('span', { className: 'song' }, name, el('small', { textContent: parts.join(', ') })),
+      el('button', { className: 'quiet', textContent: 'Remove', ariaLabel: `Remove ${name}`, onclick: () => { classes.delete(id); recount(); $('past-title').focus(); } }));
+  }));
 }
 
 // ---- Building ----
@@ -651,7 +715,7 @@ async function openBuilder(sample) {
   state.sections = sample ? DEFAULTS.map((s, i) => ({ ...s, playlist: SAMPLE_PICKS[i] })) : load();
   state.exit = sample ? { playlist: 'exit', song: '' } : loadExit();
   state.result = null;
-  state.past = { id: '', starts: new Map(), counts: new Map() };
+  state.past = { id: '', starts: new Map(), classes: sample ? new Map() : loadPast(state.sections) };
   $('past').hidden = true;
   $('result').hidden = true;
   const minutes = (!sample && Number(localStorage.getItem('pb.length'))) || 50;
@@ -660,6 +724,8 @@ async function openBuilder(sample) {
   (preset ?? document.querySelector('input[name=length][value=custom]')).checked = true;
   if (!preset) $('custom').value = minutes;
   $('custom-wrap').hidden = Boolean(preset);
+  remember(); // keeps the section ids the counted classes refer to
+  savePast();
   renderSections();
   show('builder');
   say(sample ? 'These are made-up songs, so nothing can be saved or played.' : '');
@@ -688,7 +754,7 @@ $('overflow').onchange = () => {
   if (state.result) changeOverflow();
 };
 $('add-section').onclick = () => {
-  state.sections.push({ name: '', songs: 1, playlist: '' });
+  state.sections.push({ id: crypto.randomUUID(), name: '', songs: 1, playlist: '' });
   remember();
   renderSections();
   $('sections').lastElementChild.querySelector('input').focus();
