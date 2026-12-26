@@ -298,3 +298,26 @@ export function splitClass(tracks, starts) {
     return { section: starts.get(from), songs: part.length, lengthMs: sum(part, 0) };
   });
 }
+
+const PAST_ROOM_MS = 60_000; // either side of what past classes did, so there are songs to choose from
+const HALF_MINUTE_MS = 30_000;
+/**
+ * How long sections should be, going by past classes: { id: { min, max } } in ms, for the ids in `learn`.
+ * classes: [{ id: lengthMs }]. `set` holds the length of sections whose time she chose herself.
+ * Each class is stretched to `classMs` around those, so the sections still add up to a whole class.
+ */
+export function timesFromPast(classes, learn, set, classMs) {
+  const seen = {};
+  for (const lengths of classes) {
+    const mine = learn.filter((id) => lengths[id]);
+    const rest = Object.entries({ ...lengths, ...set }).filter(([id]) => !learn.includes(id)).map(([, ms]) => ms);
+    const left = classMs - add(rest);
+    // A class without all the sections doesn't say how they'd share the time, so it isn't stretched.
+    const stretch = mine.length === learn.length && left > 0 ? left / add(mine.map((id) => lengths[id])) : 1;
+    for (const id of mine) (seen[id] ??= []).push(lengths[id] * stretch);
+  }
+  return Object.fromEntries(Object.entries(seen).map(([id, ms]) => [id, {
+    min: Math.max(1, Math.floor((Math.min(...ms) - PAST_ROOM_MS) / HALF_MINUTE_MS)) * HALF_MINUTE_MS,
+    max: Math.ceil((Math.max(...ms) + PAST_ROOM_MS) / HALF_MINUTE_MS) * HALF_MINUTE_MS,
+  }]));
+}
