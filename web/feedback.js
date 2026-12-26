@@ -7,8 +7,9 @@ import { accessToken, isSignedIn } from './spotify.js';
 // address must also be in connect-src in index.html.
 const ENDPOINT = 'https://catseye.taildbb43c.ts.net/ask/playlist';
 const DRAFT = 'pb.feedback';
-const THREADS = 'pb.threads';
-const MOST_THREADS = 50;
+const SEEN = 'pb.seen';
+const READ_MS = 20_000;
+const NOT_LOADED = 'Your messages couldn’t be loaded. You can still send a new one.';
 const HELLO = 'What went wrong, or what would make this better?';
 const TIMEOUT_MS = 60_000;
 const OFFLINE = "Couldn't reach the feedback server. Your message is still here, so press Send again in a minute.";
@@ -17,6 +18,8 @@ const $ = (id) => document.getElementById(id);
 
 let about = () => '';
 let endpoint = ENDPOINT;
+let threads = []; // her tickets as last read: [{ report, title, done, at, messages: [{ who, text, reply }] }]
+let reading = 0; // counts reads, so an answer that a newer read or message has overtaken is dropped
 let open = ''; // the ticket whose thread is on show, or '' for a new message
 let shot = ''; // the screenshot to send, a JPEG data URL
 let pending = null; // { id, text, report }: kept until it's sent, so sending again can't log it twice
@@ -29,15 +32,37 @@ const read = (store, key, empty) => {
     return empty;
   }
 };
-/** Newest first: [{ id, at, messages: [{ who, text }] }]. Read each time, as another tab may have added to them. */
-const threads = () => read(localStorage, THREADS, []);
-function keep(id, messages) {
-  const all = threads();
-  const before = all.find((t) => t.id === id)?.messages ?? [];
-  const next = [{ id, at: Date.now(), messages: [...before, ...messages] }, ...all.filter((t) => t.id !== id)];
+const find = (id) => threads.find((t) => t.report === id);
+/** Ticket -> how many replies she has seen there. */
+const seen = () => read(localStorage, SEEN, {});
+const replies = (t) => t.messages.filter((m) => m.reply).length;
+
+async function ask(body, ms) {
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${await accessToken()}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(ms),
+  });
+  return { status: res.status, ok: res.ok, data: await res.json().catch(() => ({})) };
+}
+
+/** Reads her tickets again. They live in Task Master; nothing is kept here but how many replies she's seen. */
+async function readThreads() {
+  const turn = ++reading;
+  $('chat-list-status').textContent = threads.length ? '' : 'Loading your messages…';
+  let problem = '';
   try {
-    localStorage.setItem(THREADS, JSON.stringify(next.slice(0, MOST_THREADS)));
-  } catch { /* storage is full: the ticket is logged either way */ }
+    const { ok, data } = await ask({ threads: true }, READ_MS);
+    if (turn !== reading) return;
+    if (ok && data.ok) threads = data.threads;
+    else problem = data.say || NOT_LOADED;
+  } catch (err) {
+    if (turn !== reading) return;
+    problem = err.status === 401 ? 'Your Spotify sign-in has expired. Sign in again.' : NOT_LOADED;
+  }
+  $('chat-list-status').textContent = problem || (threads.length ? '' : 'Nothing sent yet.');
+  if (!$('chat-threads').hidden) renderList();
 }
 /** Ticket or '' -> words typed there and not sent yet. */
 const drafts = () => read(sessionStorage, DRAFT, {});
@@ -55,21 +80,31 @@ function bubble(text, who) {
 
 function showList() {
   shots.set(open, shot);
-  $('chat-list').replaceChildren(...threads().map(({ id, at, messages }) => {
+  $('chat-threads').hidden = false;
+  $('chat-log').hidden = $('chat-form').hidden = $('chat-back').hidden = true;
+  $('chat-title').textContent = 'Feedback';
+  renderList();
+  readThreads();
+}
+function renderList() {
+  const focused = $('chat-list').contains(document.activeElement) && document.activeElement.dataset.id;
+  const had = seen();
+  $('chat-list').replaceChildren(...threads.map((t) => {
     const button = document.createElement('button');
-    const day = new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    for (const [tag, text] of [['b', unbroken(id)], ['span', messages[0].text.split('\n')[0]], ['small', day]]) {
+    const day = new Date(t.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const isNew = replies(t) > (had[t.report] ?? 0);
+    const note = [t.done ? '✓ Done' : 'Open', isNew && 'New reply', day].filter(Boolean).join(' · ');
+    for (const [tag, text] of [['b', unbroken(t.report)], ['span', t.title], ['small', note]]) {
       button.append(Object.assign(document.createElement(tag), { textContent: text }));
     }
-    button.dataset.id = id;
-    button.onclick = () => showThread(id);
+    button.classList.toggle('new', isNew);
+    button.dataset.id = t.report;
+    button.onclick = () => showThread(t.report);
     const li = document.createElement('li');
     li.append(button);
     return li;
   }));
-  $('chat-threads').hidden = false;
-  $('chat-log').hidden = $('chat-form').hidden = $('chat-back').hidden = true;
-  $('chat-title').textContent = 'Feedback';
+  if (focused) $('chat-list').querySelector(`[data-id="${CSS.escape(focused)}"]`)?.focus();
 }
 
 /** One ticket's thread, or a new message (''). */
@@ -78,7 +113,9 @@ function showThread(id) {
   $('chat-threads').hidden = true;
   $('chat-log').hidden = $('chat-form').hidden = false;
   $('chat-log').replaceChildren();
-  for (const { who, text } of threads().find((t) => t.id === id)?.messages ?? [{ who: 'them', text: HELLO }]) bubble(text, who);
+  const thread = find(id);
+  for (const { who, text } of thread?.messages ?? [{ who: 'them', text: HELLO }]) bubble(text, who);
+  if (thread) localStorage.setItem(SEEN, JSON.stringify({ ...seen(), [id]: replies(thread) }));
   $('chat-text').value = drafts()[id] ?? '';
   setShot(shots.get(id) ?? '');
   $('chat-status').textContent = '';
@@ -89,8 +126,9 @@ function showThread(id) {
 /** Says which ticket the next message goes to. */
 function label() {
   $('chat-title').textContent = open ? unbroken(open) : 'Feedback';
+  $('chat-state').textContent = find(open)?.done ? 'This one is marked done. Writing here opens it again.' : '';
   $('chat-note').textContent = open ? `Adds to ${unbroken(open)}.` : 'Your class setup is sent too.';
-  $('chat-back').hidden = !threads().length;
+  $('chat-back').hidden = false;
 }
 
 /** Shown only when a report could be sent: there's a server, and Spotify can say who it's from. */
@@ -156,18 +194,16 @@ async function send(e) {
   $('chat-status').textContent = 'Sending…';
   let problem = '';
   try {
-    const token = await accessToken();
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: pending.id, text, ...(open ? { report: open } : { about: about() }), ...(shot && { screenshot: shot.slice(shot.indexOf(',') + 1) }) }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok && data.ok) {
+    const { status, ok, data } = await ask({ id: pending.id, text, ...(open ? { report: open } : { about: about() }), ...(shot && { screenshot: shot.slice(shot.indexOf(',') + 1) }) }, TIMEOUT_MS);
+    if (ok && data.ok) {
       const said = [{ who: 'me', text }, { who: 'them', text: [data.say, data.question].filter(Boolean).join(' ') }];
       for (const m of said) bubble(m.text, m.who);
-      keep(data.report, said);
+      reading++; // an answer already on its way won't have this message
+      const thread = find(data.report);
+      if (thread) {
+        thread.messages.push(...said);
+        thread.done = false; // the server reopens it
+      } else threads.unshift({ report: data.report, title: text.split('\n')[0], done: false, at: new Date().toISOString(), messages: said });
       saveDraft(open, '');
       shots.delete(open);
       open = data.report; // whatever is typed next belongs to this ticket
@@ -180,7 +216,7 @@ async function send(e) {
         problem = 'Press Send to try the screenshot again, or remove it.';
       } else setShot('');
     } else {
-      if (res.status === 404 && open) { // that ticket is gone: the next try is a new one
+      if (status === 404 && open) { // that ticket is gone: the next try is a new one
         saveDraft(open, '');
         open = '';
         saveDraft(open, text);
@@ -202,6 +238,7 @@ async function send(e) {
 export function setUpFeedback(describe, address = ENDPOINT) {
   about = describe;
   endpoint = address;
+  localStorage.removeItem('pb.threads'); // the copies kept here before tickets could be read
   const box = $('chat-text');
   box.oninput = () => saveDraft(open, box.value);
   $('chat-open').onclick = () => {
@@ -211,10 +248,10 @@ export function setUpFeedback(describe, address = ENDPOINT) {
     shots.set(open, shot);
     // Go back to unsent words. Otherwise start from the list, so a new problem gets its own ticket.
     if (box.value.trim() || shot) showThread(open);
-    else if (threads().length && !drafts()['']) {
+    else {
       showList();
       $('chat-new').focus();
-    } else showThread('');
+    }
   };
   $('chat-new').onclick = () => showThread('');
   $('chat-back').onclick = () => {
