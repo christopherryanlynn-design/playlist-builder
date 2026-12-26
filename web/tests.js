@@ -1,4 +1,5 @@
 import { fitClass, measure, pickOverflow, pickSubset, splitClass, swapOne, timesFromPast } from './fit.js';
+import { neighbours, parsePlayed, timeMix } from './mix.js';
 import { toTracks } from './spotify.js';
 import { samplePlaylists } from './sample.js';
 
@@ -276,6 +277,23 @@ const tests = {
     assert(pickOverflow([[]], short, 2 * MIN).length === 2, 'two short songs should cover it');
     assert(pickOverflow([[short[2]]], short, 2 * MIN).length === 0, 'claimed cover it does not have');
     assert(pickOverflow([[]], short, 2 * MIN, { exclude: new Set(['t0', 't1']) }).length === 0, 'removed song came back');
+  },
+  'a mixed playlist adds up typed times, finds the class end and flags moved songs'() {
+    for (const [text, s] of [['2:58', 178], ['258', 178], [' 12:05 ', 725], ['0:45', 45], ['2:75', 0], ['3', 0], ['', 0], ['abc', 0]]) {
+      assert(parsePlayed(text) === s * 1000, `${text} gave ${parsePlayed(text)}`);
+    }
+    const tracks = ['a', 'b', 'c', 'd'].map((uri) => ({ uri, durationMs: 200_000 }));
+    const times = Object.fromEntries(tracks.slice(0, 3).map((t, i) => [t.uri, { ms: 180_000, by: neighbours(tracks, i) }]));
+    const whole = timeMix(tracks, times, 9 * MIN);
+    assert(whole.end === 2 && whole.offMs === 0 && !whole.untimed && !whole.moved, JSON.stringify(whole));
+    assert(whole.rows[3].startMs === 9 * MIN && whole.rows[3].playedMs === 200_000, 'untimed song should play in full');
+    const chosen = timeMix(tracks, times, 9 * MIN, 'd');
+    assert(chosen.end === 3 && chosen.offMs === 200_000 && chosen.untimed === 1, JSON.stringify(chosen));
+    // Swapping the last two changes what's next to b, c and d; a's transitions are untouched.
+    const swapped = timeMix([tracks[0], tracks[1], tracks[3], tracks[2]], times, 9 * MIN, 'c');
+    assert(swapped.rows.map((r) => r.moved).join() === 'false,true,false,true', JSON.stringify(swapped.rows));
+    assert(timeMix(tracks, { a: { ms: 528_000, by: ['', 'b'] } }, 9 * MIN).rows[0].long, 'typo not flagged');
+    assert(timeMix([], {}, 9 * MIN).totalMs === 0, 'empty playlist');
   },
   'sample playlists fit the default 50 minute class, and 45 and 60'() {
     for (const minutes of [[9, 35, 6], [8, 32, 5], [11, 42, 7]]) {

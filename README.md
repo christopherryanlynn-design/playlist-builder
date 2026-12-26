@@ -12,6 +12,8 @@ Each **class type** (Signature, Reset, Sculpt, or one you add) keeps its own len
 
 To use a song's Spotify Radio, choose **Make one from a song's Radio** in a section's playlist list. Spotify doesn't let apps read Radio or get recommendations, so the page shows how to copy the Radio into your own playlist, then picks that playlist up when you come back.
 
+**Time a mixed playlist** adds up a playlist played with Spotify's Mix on. Mix shortens each song by a different amount, and Spotify doesn't give apps the shortened times, so type the one Spotify shows for each song. The page keeps a running clock, says how far class is from its length, and lets you pick the song class ends on. If you reorder the playlist, press **Reload songs from Spotify** and it marks only the times whose neighbouring songs changed. Times are kept in that browser only, with Spotify's IDs for the playlist and songs.
+
 ## Use it
 
 Open https://christopherryanlynn-design.github.io/playlist-builder/ on any phone or computer. Every push to `main` republishes it. Spotify only lets in people added under User Management in the app's Spotify dashboard.
@@ -34,6 +36,7 @@ With the app running, open http://127.0.0.1:8888/tests.html.
 | File | What it does |
 | --- | --- |
 | `web/fit.js` | Chooses the songs. Knows nothing about Spotify, so another music service could use it. |
+| `web/mix.js` | Adds up a playlist played with Mix on. |
 | `web/spotify.js` | Sign-in (PKCE, no client secret) and playlist calls. |
 | `web/app.js` | The page. |
 | `web/feedback.js` | The Feedback window. Sends messages to the household server, which logs them in Task Master. |

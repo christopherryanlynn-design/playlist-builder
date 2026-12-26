@@ -1,4 +1,5 @@
 import { CLASS_TOLERANCE_MS, fitClass, pickOverflow, shuffle, splitClass, swapOne, timesFromPast } from './fit.js';
+import { neighbours, parsePlayed, timeMix } from './mix.js';
 import * as spotify from './spotify.js';
 import { samplePlaylists } from './sample.js';
 import { refreshFeedback, setUpFeedback } from './feedback.js';
@@ -31,6 +32,7 @@ const state = {
   tracks: new Map(), // playlist id -> songs
   result: null, // { plan, ends, ..., setup, fadeMs, classMs, exit, overflow }: setup is the sections it was built from
   past: { id: '', starts: new Map(), classes: new Map() }, // the past class on show, and every class counted (see loadPast)
+  mix: { id: '', tracks: [], saved: {} }, // the mixed playlist on show, and the times typed for every one (see saveMix)
   radio: null, // the section waiting for a playlist made from a song's Radio
   locked: new Set(),
   removed: new Set(),
@@ -532,6 +534,120 @@ function renderCounted() {
   }));
 }
 
+// ---- Timing a mixed playlist ----
+// Spotify shortens songs when Mix is on but doesn't tell apps by how much, so she types what it shows.
+
+/** Playlist id -> { times: { song uri: { ms, by } }, end: uri of the last song in class }. The same for every class type. */
+const saveMix = () => { if (!state.sample) localStorage.setItem('pb.mix', JSON.stringify(state.mix.saved)); };
+const mixTimes = () => (state.mix.saved[state.mix.id] ??= { times: {}, end: '' });
+
+function openMix() {
+  const { mix } = state;
+  $('mix-list').replaceChildren(el('option', { value: '', textContent: 'Choose a playlist' }), ...playlistOptions());
+  $('mix-list').value = known(mix.id) ? mix.id : '';
+  $('mix').hidden = false;
+  chooseMix($('mix-list').value);
+  $('mix-title').focus();
+}
+
+/** Always reads the playlist again: she'll have been changing its order in Spotify. */
+async function chooseMix(id) {
+  const { mix } = state;
+  mix.id = id;
+  mix.tracks = [];
+  renderMix();
+  if (!id) return;
+  $('mix-status').textContent = 'Loading songs…';
+  state.tracks.delete(id);
+  try {
+    const tracks = await tracksFor(id);
+    if (state.mix !== mix || mix.id !== id) return; // another playlist was chosen meanwhile
+    mix.tracks = tracks;
+    renderMix();
+    if (!tracks.length) $('mix-status').textContent = 'This playlist has no songs that can be timed.';
+  } catch (err) {
+    if (state.mix === mix && mix.id === id) $('mix-status').textContent = err instanceof TypeError ? "Couldn't reach Spotify. Check your internet connection and reload the songs." : err.message;
+  }
+}
+
+function renderMix() {
+  const { mix } = state;
+  const { tracks } = mix;
+  $('mix-status').textContent = '';
+  $('mix-body').hidden = !tracks.length;
+  $('mix-reload').hidden = !mix.id || state.sample;
+  $('mix-clear').hidden = !tracks.length;
+  if (!tracks.length) return;
+  const { times, end } = mixTimes();
+  $('mix-songs').replaceChildren(...tracks.map((track, i) => {
+    const input = el('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', maxLength: 5, placeholder: clock(track.durationMs), value: times[track.uri] ? clock(times[track.uri].ms) : '', ariaLabel: `Time ${track.name} plays for` });
+    const keep = () => {
+      const ms = parsePlayed(input.value);
+      if (ms) times[track.uri] = { ms, by: neighbours(tracks, i) };
+      else delete times[track.uri];
+      saveMix();
+      showMix();
+    };
+    input.oninput = keep;
+    input.onfocus = () => input.select();
+    input.onblur = () => { if (times[track.uri]) input.value = clock(times[track.uri].ms); };
+    input.onkeydown = (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      keep(); // Enter on a time that needed checking says it's still right
+      if (!input.classList.contains('bad')) $('mix-songs').children[i + 1]?.querySelector('input').focus();
+    };
+    const row = songRow(track, 0, input);
+    row.querySelector('.song').append(el('small', { className: 'off' }));
+    return row;
+  }));
+  $('mix-end').replaceChildren(el('option', { value: '' }), ...tracks.map((t, i) => el('option', { value: t.uri, textContent: `${i + 1}. ${t.name}` })));
+  $('mix-end').value = end;
+  if ($('mix-end').selectedIndex < 0) $('mix-end').value = '';
+  const missing = (state.playlists.find((p) => p.id === mix.id)?.count ?? tracks.length) - tracks.length;
+  $('mix-missing').textContent = missing > 0
+    ? `${missing} of this playlist’s entries aren’t in the total: repeats, podcasts, local files or songs Spotify no longer plays.` : '';
+  showMix();
+}
+
+/** Updates the times and total in place, so typing isn't interrupted. */
+function showMix() {
+  const { tracks } = state.mix;
+  if (!tracks.length) return;
+  const { times, end } = mixTimes();
+  const mixed = timeMix(tracks, times, classMinutes() * MIN, end);
+  let unread = 0;
+  [...$('mix-songs').children].forEach((row, i) => {
+    const { startMs, moved, long } = mixed.rows[i];
+    const input = row.querySelector('input');
+    const bad = Boolean(input.value.trim()) && !parsePlayed(input.value);
+    if (bad && i <= mixed.end) unread++;
+    input.classList.toggle('bad', bad);
+    input.setAttribute('aria-invalid', bad);
+    row.querySelector('.time').textContent = clock(startMs);
+    row.querySelector('.song small.off').textContent = bad ? 'Type a time like 2:58'
+      : moved ? 'The songs around it changed. Check its time, then press Enter.'
+      : long ? 'Longer than the whole song. Is that right?' : '';
+    row.classList.toggle('after', i > mixed.end);
+  });
+  $('mix-end').options[0].textContent = `the song nearest ${classMinutes()} min (${tracks[mixed.end].name})`;
+  $('mix-total').textContent = `${clock(mixed.totalMs)}, ${offBy(mixed.offMs)}`;
+  const songs = (n) => `${n} song${n === 1 ? '' : 's'}`;
+  $('mix-note').textContent = [
+    `${songs(mixed.end + 1)} in class`,
+    mixed.untimed ? `${mixed.untimed} still at full length` : 'all timed',
+    mixed.moved + mixed.long + unread && `${mixed.moved + mixed.long + unread} to check`,
+  ].filter(Boolean).join(', ');
+}
+
+function clearMix() {
+  const name = state.playlists.find((p) => p.id === state.mix.id)?.name;
+  if (!confirm(`Clear the times you typed for ${name}? This can’t be undone.`)) return;
+  delete state.mix.saved[state.mix.id];
+  saveMix();
+  renderMix();
+}
+
 // ---- Building ----
 
 async function tracksFor(id) {
@@ -817,6 +933,7 @@ async function openBuilder(sample) {
   const playlists = sample ? samplePlaylists : await spotify.myPlaylists();
   state.sample = sample;
   state.playlists = playlists;
+  state.mix = { id: '', tracks: [], saved: (!sample && readSaved('pb.mix')) || {} };
   loadTypes();
   $('types').hidden = sample;
   openSetup();
@@ -837,6 +954,7 @@ function openSetup() {
   state.past = { id: '', starts: new Map(), classes: sample ? new Map() : loadPast(state.sections) };
   $('length').value = (!sample && Number(readSetup('pb.length'))) || 50;
   $('past').hidden = true;
+  $('mix').hidden = true;
   $('result').hidden = true;
   closeRadio();
   remember(); // keeps the section ids the counted classes refer to
@@ -895,7 +1013,7 @@ $('type-add').onclick = () => { $('type-form').hidden = false; $('type-name').va
 $('type-cancel').onclick = () => { $('type-form').hidden = true; $('type-add').focus(); };
 $('type-remove').onclick = removeType;
 $('type-form').onsubmit = (e) => { e.preventDefault(); addType(); };
-$('length').onchange = rescale;
+$('length').onchange = () => { rescale(); showMix(); };
 $('extra-on').onchange = (e) => { state.extra.on = e.target.checked; remember(); renderExtra(); };
 $('fades').onchange = () => {
   localStorage.setItem('pb.fade', fadeSeconds());
@@ -916,6 +1034,12 @@ $('past-open').onclick = openPast;
 $('past-close').onclick = () => { $('past').hidden = true; $('past-open').focus(); };
 $('past-list').onchange = (e) => choosePast(e.target.value);
 $('past-use').onclick = usePast;
+$('mix-open').onclick = openMix;
+$('mix-close').onclick = () => { $('mix').hidden = true; $('mix-open').focus(); };
+$('mix-list').onchange = (e) => chooseMix(e.target.value);
+$('mix-end').onchange = (e) => { mixTimes().end = e.target.value; saveMix(); showMix(); };
+$('mix-reload').onclick = () => chooseMix(state.mix.id);
+$('mix-clear').onclick = clearMix;
 $('radio-check').onclick = () => busy($('radio-check'), 'Looking…', () => findRadio(true));
 $('radio-close').onclick = closeRadio;
 // Back from Spotify: look without being asked. A failure here can wait for the button.
