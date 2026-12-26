@@ -12,7 +12,7 @@ Each **class type** (Signature, Reset, Sculpt, or one you add) keeps its own len
 
 To use a song's Spotify Radio, choose **Make one from a song's Radio** in a section's playlist list. Spotify doesn't let apps read Radio or get recommendations, so the page shows how to copy the Radio into your own playlist, then picks that playlist up when you come back.
 
-**Time a mixed playlist** adds up a playlist played with Spotify's Mix on. Mix shortens each song by a different amount, and Spotify doesn't give apps the shortened times, so type the one Spotify shows for each song. The page keeps a running clock, says how far class is from its length, and lets you pick the song class ends on. If you reorder the playlist, press **Reload songs from Spotify** and it marks only the times whose neighbouring songs changed. Times are kept in that browser only, with Spotify's IDs for the playlist and songs.
+**Time a mixed playlist** adds up a playlist played with Spotify's Mix on. Mix shortens each song by a different amount, and Spotify doesn't give apps the shortened times, so the page reads them off the screen. **Read times from Spotify** asks you to share the Spotify window, then picks up each time as you scroll through the playlist (computers only). Or paste, drop or choose screenshots of it, on any device. The reading happens in the browser and pictures aren't sent anywhere. Any time can be typed or corrected, and after three the rest are estimated. The page keeps a running clock, says how far class is from its length, and lets you pick the song class ends on. If you reorder the playlist, press **Reload songs from Spotify** and it marks only the times whose neighbouring songs changed. Times are kept in that browser only, with Spotify's IDs for the playlist and songs.
 
 ## Use it
 
@@ -37,6 +37,8 @@ With the app running, open http://127.0.0.1:8888/tests.html.
 | --- | --- |
 | `web/fit.js` | Chooses the songs. Knows nothing about Spotify, so another music service could use it. |
 | `web/mix.js` | Adds up a playlist played with Mix on. |
+| `web/read.js` | Reads song times off pictures of a Spotify playlist. |
+| `web/vendor/tesseract/` | [Tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0 and its English data, the text reader `read.js` uses. Apache 2.0. Loaded only when a picture is read (about 7 MB). |
 | `web/spotify.js` | Sign-in (PKCE, no client secret) and playlist calls. |
 | `web/app.js` | The page. |
 | `web/feedback.js` | The Feedback window. Sends messages to the household server, which logs them in Task Master. |

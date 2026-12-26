@@ -1,5 +1,6 @@
 import { CLASS_TOLERANCE_MS, fitClass, pickOverflow, shuffle, splitClass, swapOne, timesFromPast } from './fit.js';
 import { neighbours, parsePlayed, timeMix } from './mix.js';
+import { readTimes } from './read.js';
 import * as spotify from './spotify.js';
 import { samplePlaylists } from './sample.js';
 import { refreshFeedback, setUpFeedback } from './feedback.js';
@@ -560,6 +561,7 @@ function openMix() {
 /** Always reads the playlist again: she'll have been changing its order in Spotify. */
 async function chooseMix(id) {
   const { mix } = state;
+  stopWatching();
   mix.id = id;
   mix.tracks = [];
   renderMix();
@@ -582,6 +584,7 @@ function renderMix() {
   const { tracks } = mix;
   $('mix-status').textContent = '';
   $('mix-body').hidden = !tracks.length;
+  $('mix-read').hidden = !tracks.length || state.sample;
   $('mix-reload').hidden = !mix.id || state.sample;
   $('mix-clear').hidden = !tracks.length;
   if (!tracks.length) return;
@@ -625,10 +628,11 @@ function showMix() {
   const mixed = timeMix(tracks, times, classMinutes() * MIN, end);
   let unread = 0;
   [...$('mix-songs').children].forEach((row, i) => {
-    const { startMs, moved, long } = mixed.rows[i];
+    const { startMs, playedMs, timed, moved, long } = mixed.rows[i];
     const input = row.querySelector('input');
     const bad = Boolean(input.value.trim()) && !parsePlayed(input.value);
     if (bad && i <= mixed.end) unread++;
+    if (!timed) input.placeholder = clock(playedMs);
     input.classList.toggle('bad', bad);
     input.setAttribute('aria-invalid', bad);
     row.querySelector('.time').textContent = clock(startMs);
@@ -638,13 +642,114 @@ function showMix() {
     row.classList.toggle('after', i > mixed.end);
   });
   $('mix-end').options[0].textContent = `the song nearest ${classMinutes()} min (${tracks[mixed.end].name})`;
-  $('mix-total').textContent = `${clock(mixed.totalMs)}, ${offBy(mixed.offMs)}`;
+  $('mix-total').textContent = `${mixed.guessed && mixed.untimed ? 'About ' : ''}${clock(mixed.totalMs)}, ${offBy(mixed.offMs)}`;
   const songs = (n) => `${n} song${n === 1 ? '' : 's'}`;
   $('mix-note').textContent = [
     `${songs(mixed.end + 1)} in class`,
-    mixed.untimed ? `${mixed.untimed} still at full length` : 'all timed',
+    mixed.untimed ? `${mixed.untimed} ${mixed.guessed ? 'estimated from the times so far' : 'still at full length'}` : 'all timed',
     mixed.moved + mixed.long + unread && `${mixed.moved + mixed.long + unread} to check`,
   ].filter(Boolean).join(', ');
+}
+
+const canWatch = Boolean(navigator.mediaDevices?.getDisplayMedia);
+const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
+
+/** Reads the playlist's order again if it can, since times are matched to songs in order. */
+async function freshMix() {
+  const { mix } = state;
+  const { id } = mix;
+  state.tracks.delete(id);
+  const tracks = await tracksFor(id);
+  if (state.mix === mix && mix.id === id) mix.tracks = tracks;
+  return { mix, id, tracks: mix.tracks, reads: new Map() };
+}
+const stillOn = ({ mix, id }) => state.mix === mix && mix.id === id;
+
+/** Keeps the times seen in one picture. When a song is read more than once, the reading seen most wins. */
+function keepRead({ tracks, reads }, got) {
+  const { times } = mixTimes();
+  for (const [uri, ms] of got) {
+    const seen = reads.get(uri) ?? new Map();
+    reads.set(uri, seen.set(ms, (seen.get(ms) ?? 0) + 1));
+    const [best] = [...seen].sort((a, b) => b[1] - a[1])[0];
+    times[uri] = { ms: best, by: neighbours(tracks, tracks.findIndex((t) => t.uri === uri)) };
+  }
+  saveMix();
+  renderMix();
+}
+
+function readSummary({ tracks, reads }) {
+  const { times } = mixTimes();
+  const missed = tracks.filter((t) => !times[t.uri]);
+  if (!reads.size) return 'No times found. Show the playlist’s song list with its times, big enough to read, and try again.';
+  const full = [...reads.keys()].every((uri) => Math.abs(times[uri].ms - tracks.find((t) => t.uri === uri).durationMs) <= 1000);
+  return `Read ${showSongs(reads.size)}.${missed.length ? '' : ` All ${tracks.length} have times now.`}${full ? ' They’re all full length, so check that Mix is on in Spotify.' : ''}`
+    + (missed.length ? ` Still to read: ${missed.slice(0, 4).map((t) => t.name).join(', ')}${missed.length > 4 ? ` and ${missed.length - 4} more` : ''}. Add another picture, or type them.` : '');
+}
+
+async function readShots(files) {
+  const pictures = [...files].filter((f) => f.type.startsWith('image/'));
+  if (!pictures.length || state.sample || !state.mix.tracks.length || watching) return;
+  $('mix-shots').disabled = $('mix-watch').disabled = true;
+  try {
+    const run = await freshMix();
+    for (const [i, file] of pictures.entries()) {
+      $('mix-status').textContent = `Reading picture ${i + 1} of ${pictures.length}…`;
+      const picture = await createImageBitmap(file);
+      const got = await readTimes(picture, picture.width, picture.height, run.tracks);
+      if (!stillOn(run)) return;
+      keepRead(run, got);
+    }
+    $('mix-status').textContent = readSummary(run);
+  } catch {
+    $('mix-status').textContent = 'That picture couldn’t be read. Check your internet connection and try again.';
+  } finally {
+    $('mix-shots').disabled = $('mix-watch').disabled = false;
+  }
+}
+
+let watching = null; // the shared Spotify window while its times are being read
+function stopWatching() {
+  watching?.getTracks().forEach((t) => t.stop());
+  watching = null;
+  $('mix-watch').textContent = 'Read times from Spotify';
+}
+
+/** Reads the times as she scrolls through the playlist in a window she shares, until every song has been seen. */
+async function watchSpotify() {
+  if (watching) return stopWatching();
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+  } catch {
+    $('mix-status').textContent = 'No window was shared. Press Read times from Spotify again and choose the Spotify window.';
+    return;
+  }
+  watching = stream;
+  $('mix-watch').textContent = 'Stop reading';
+  const title = document.title;
+  let run;
+  try {
+    const video = el('video', { srcObject: stream, muted: true });
+    await video.play();
+    run = await freshMix();
+    while (watching === stream && stream.active && stillOn(run) && run.reads.size < run.tracks.length) {
+      const got = await readTimes(video, video.videoWidth, video.videoHeight, run.tracks);
+      if (watching !== stream || !stillOn(run)) break;
+      keepRead(run, got);
+      const count = `${run.reads.size} of ${run.tracks.length}`;
+      $('mix-status').textContent = `Read ${count} songs. Scroll slowly through the playlist in Spotify.`;
+      document.title = `${count} read`; // seen on the browser's tab while Spotify is in front
+      await pause(300);
+    }
+    if (stillOn(run)) $('mix-status').textContent = readSummary(run);
+  } catch {
+    $('mix-status').textContent = 'The times couldn’t be read. Check your internet connection and try again.';
+  } finally {
+    document.title = title;
+    if (watching === stream) stopWatching();
+    else stream.getTracks().forEach((t) => t.stop());
+  }
 }
 
 function clearMix() {
@@ -940,6 +1045,7 @@ async function openBuilder(sample) {
   const playlists = sample ? samplePlaylists : await spotify.myPlaylists();
   state.sample = sample;
   state.playlists = playlists;
+  stopWatching();
   state.mix = { id: '', tracks: [], saved: (!sample && readSaved('pb.mix')) || {} };
   loadTypes();
   $('types').hidden = sample;
@@ -1042,7 +1148,22 @@ $('past-close').onclick = () => { $('past').hidden = true; $('past-open').focus(
 $('past-list').onchange = (e) => choosePast(e.target.value);
 $('past-use').onclick = usePast;
 $('mix-open').onclick = openMix;
-$('mix-close').onclick = () => { $('mix').hidden = true; $('mix-open').focus(); };
+$('mix-watch').onclick = watchSpotify;
+$('mix-watch').hidden = !canWatch;
+$('mix-shots').classList.toggle('primary', !canWatch);
+$('mix-how').textContent = canWatch
+  ? 'Choose the Spotify window when asked, then scroll through the playlist there. Or take screenshots of it and paste or drop them here. Nothing you share leaves this computer.'
+  : 'Take screenshots of the playlist in Spotify, showing every song’s time, then add them all at once. The pictures stay on this device.';
+$('mix-shots').onclick = () => $('mix-files').click();
+$('mix-files').onchange = async (e) => { await readShots(e.target.files); e.target.value = ''; };
+document.addEventListener('paste', (e) => {
+  if ($('mix').hidden || $('chat').open || !e.clipboardData.files.length) return;
+  e.preventDefault();
+  readShots(e.clipboardData.files);
+});
+$('mix').ondragover = (e) => e.preventDefault();
+$('mix').ondrop = (e) => { e.preventDefault(); readShots(e.dataTransfer.files); };
+$('mix-close').onclick = () => { stopWatching(); $('mix').hidden = true; $('mix-open').focus(); };
 $('mix-list').onchange = (e) => chooseMix(e.target.value);
 $('mix-end').onchange = (e) => { mixTimes().end = e.target.value; saveMix(); showMix(); };
 $('mix-reload').onclick = () => chooseMix(state.mix.id);
