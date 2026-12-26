@@ -62,8 +62,10 @@ input[type=number] { width: 5.2em; }
 @media (min-width: 1000px) {
   #past { width: min(100vw - 64px, 1300px); margin-left: 50%; transform: translateX(-50%); }
   #past-songs { columns: 380px; column-gap: 16px; }
-  #past-songs li { break-inside: avoid; grid-template-columns: 3em minmax(0, 1fr) 12.5em; }
-  #past-songs select { padding-inline: 6px; }
+  #past-songs li { break-inside: avoid; grid-template-columns: 3.7em minmax(0, 1fr) auto; }
+  #past-songs select { width: 3.2em; padding-inline: 6px; }
+  #past-songs li.starts select { width: 12.8em; }
+  #past-songs .song, #past-songs .song small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 #past-sum { white-space: pre-line; }
 #past-sum:empty, #past-missing:empty { display: none; }

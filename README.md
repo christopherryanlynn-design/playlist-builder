@@ -8,7 +8,7 @@ Each **class type** (Signature, Reset, Sculpt, or one you add) keeps its own len
 
 **Extra songs** go after the exit song, in case a section needs one more. They come from the sections' own playlists or one you choose, and never repeat a song from the class.
 
-**Copy a past class** lists the songs in one of your playlists. Mark where each section starts and the page copies the number of songs in each to your setup, with about how long each took, stretched to the class length you've picked. Times you typed stay as they are. Do a few classes and the numbers become ranges. The page remembers each class you count, in that browser only: your marks and each section's totals, not the songs. The counting happens in the browser and nothing is sent anywhere.
+**Copy a past class** lists the songs in one of your playlists. Mark where each section starts and the page copies the number of songs in each to your setup, with about how long each took, stretched to the class length you've picked. The exit song is one song, so the songs after it are marked as extra songs; both are counted and remembered but don't change your setup. Times you typed stay as they are. Do a few classes and the numbers become ranges. The page remembers each class you count, in that browser only: your marks and each section's totals, not the songs. The counting happens in the browser and nothing is sent anywhere.
 
 To use a song's Spotify Radio, choose **Make one from a song's Radio** in a section's playlist list. Spotify doesn't let apps read Radio or get recommendations, so the page shows how to copy the Radio into your own playlist, then picks that playlist up when you come back.
 
