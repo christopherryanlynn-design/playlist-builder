@@ -77,6 +77,10 @@ input[type=number] { width: 5.2em; }
 #radio-songs button[aria-pressed=true] { border-color: var(--ink); font-weight: 600; }
 #radio-songs button[aria-pressed=true]::before { content: '✓ '; }
 #radio li + li { margin-top: 6px; }
+#fresh-form { margin-top: 12px; }
+#fresh-style { display: block; width: 100%; margin-top: 6px; }
+#fresh-lists { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+#fresh-status:empty, #result-from:empty { display: none; }
 #mix > select { width: 100%; margin: 12px 0; }
 #mix-sum { position: sticky; top: 0; z-index: 1; padding: 8px 0; background: var(--card); border-bottom: 1px solid var(--line); }
 #mix-sum p { margin: 0; }

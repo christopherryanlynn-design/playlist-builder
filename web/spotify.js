@@ -161,8 +161,8 @@ export async function playlistTracks(id) {
 }
 
 /** The songs that best match what was typed. */
-export async function findSongs(text) {
-  const { tracks } = await call(`/search?${new URLSearchParams({ q: text, type: 'track', limit: 5 })}`);
+export async function findSongs(text, limit = 5) {
+  const { tracks } = await call(`/search?${new URLSearchParams({ q: text, type: 'track', limit })}`);
   return toTracks((tracks?.items ?? []).map((item) => ({ item })));
 }
 
