@@ -378,6 +378,14 @@ const tests = {
     assert(few.every((s) => s.pool.length >= 4), 'a section was left with no songs');
     assert(most <= 4, `${most} searches at once`);
   },
+
+  async 'a section with its own song shares only with others on that song'() {
+    const search = async (text) => [{ uri: text, name: text, artists: [text.split(' ')[1]], durationMs: 200_000 }];
+    const section = (song, like) => ({ min: 0, max: 3_000_000, songs: 1, ideas: song ? [{ song, artist: `${song}s` }] : [], artists: [], like });
+    const found = await findNew([section('a', 'one'), section('b', 'two'), section('c', 'one'), section('d'), section('', 'three')], new Used(), search);
+    const got = found.map((s) => s.pool.map((t) => t.name[0]).sort().join(''));
+    assert(got.join() === 'ac,b,ac,abcd,abcd', got.join());
+  },
 };
 
 const results = await Promise.all(Object.entries(tests).map(async ([name, run]) => {
