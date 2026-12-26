@@ -139,6 +139,7 @@ summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
 #chat-form .row { margin-top: 8px; }
 
 @media (max-width: 560px) {
+  .wide { display: none; }
   #sections li { grid-template-columns: minmax(0, 1fr) 44px; }
   #sections li > select { grid-column: 1 / -1; }
   #sections .icon { grid-column: 2; grid-row: 1; }
