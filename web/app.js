@@ -884,13 +884,19 @@ function keepRead({ tracks, reads }, got) {
   renderMix();
 }
 
-function readSummary({ tracks, reads }) {
+/** Whether every time read so far is the whole song's, so Mix hasn't shortened any. A few songs, since one can be cut by under a second. */
+const allFull = ({ tracks, reads }) => reads.size > 2
+  && [...reads.keys()].every((uri) => Math.abs(mixTimes().times[uri].ms - tracks.find((t) => t.uri === uri).durationMs) <= 1000);
+
+function readSummary(run, sharing) {
+  const { tracks, reads } = run;
   const { times } = mixTimes();
   const missed = tracks.filter((t) => !times[t.uri]);
   if (!reads.size) return 'No times found. Show the playlist’s song list with its times, big enough to read, and try again.';
-  const full = [...reads.keys()].every((uri) => Math.abs(times[uri].ms - tracks.find((t) => t.uri === uri).durationMs) <= 1000);
-  return `Read ${showSongs(reads.size)}.${missed.length ? '' : ` All ${tracks.length} have times now.`}${full ? ' They’re all full length, so check that Mix is on in Spotify.' : ''}`
-    + (missed.length ? ` Still to read: ${missed.slice(0, 4).map((t) => t.name).join(', ')}${missed.length > 4 ? ` and ${missed.length - 4} more` : ''}. Add another picture, or type them.` : '');
+  // The rest doesn't matter until Mix is on: every time will change.
+  if (allFull(run)) return `Mix looks off. The ${showSongs(reads.size)} read show their full lengths, so this total leaves out your transitions. Turn Mix on for this playlist in Spotify, then ${sharing ? 'press Read times from Spotify again' : 'add new screenshots'}.`;
+  if (!missed.length) return `Read ${showSongs(reads.size)}. All ${tracks.length} have times now.`;
+  return `${tracks.length - missed.length} of ${tracks.length} songs have times. Still needed: ${missed.slice(0, 4).map((t) => t.name).join(', ')}${missed.length > 4 ? ` and ${missed.length - 4} more` : ''}. Type them in the list below, or ${sharing ? 'press Read times from Spotify again' : 'add a screenshot that shows them'}.`;
 }
 
 async function readShots(files) {
@@ -964,12 +970,14 @@ async function watchSpotify() {
       if (watching !== stream || !stillOn(run)) break;
       keepRead(run, got);
       const count = `${run.reads.size} of ${run.tracks.length}`;
-      $('mix-status').textContent = `Read ${count} songs. Scroll slowly through the playlist in Spotify.`;
-      document.title = `${count} read`; // seen on the browser's tab while Spotify is in front
+      const left = run.tracks.filter((t) => !run.reads.has(t.uri)).map((t) => t.name);
+      $('mix-status').textContent = `Read ${count} songs. ${allFull(run) ? 'They show their full lengths, so Mix looks off. Turn it on for this playlist in Spotify.'
+        : run.reads.size && left.length <= 4 ? `Still needed: ${left.join(', ')}. Scroll to them and pause, or press Stop reading and type them.` : 'Scroll slowly through the playlist in Spotify.'}`;
+      document.title = allFull(run) ? 'Mix looks off' : `${count} read`; // seen on the browser's tab while Spotify is in front
       await pause(300);
     }
     if (stillOn(run)) {
-      $('mix-status').textContent = readSummary(run);
+      $('mix-status').textContent = readSummary(run, true);
       if (run.reads.size === run.tracks.length) done();
     }
   } catch (err) {

@@ -30,6 +30,7 @@ function timeColumn(times) {
 /**
  * words: [{ text, x0, y0, x1, y1 }] read from one picture. Returns Map of song uri -> ms for the songs seen in it.
  * A time belongs to the song named level with it, and songs must come in playlist order. Times a song can't have are dropped.
+ * A name that can't be read is worked out from the songs above and below it.
  */
 export function matchTimes(words, tracks) {
   const all = words.map((w) => ({ text: w.text, x: w.x0, right: w.x1, y: (w.y0 + w.y1) / 2, height: w.y1 - w.y0 }));
@@ -48,10 +49,11 @@ export function matchTimes(words, tracks) {
   const rows = column.sort((a, b) => a.y - b.y).map((t, i, list) => {
     const gap = Math.min(...[list[i - 1], list[i + 1]].filter(Boolean).map((o) => Math.abs(o.y - t.y)), t.height * 8);
     const text = all.filter((w) => w.x !== t.x && Math.abs(w.y - t.y) < gap / 2).sort((a, b) => a.y - b.y || a.x - b.x).map((w) => plain(w.text)).join('');
-    return { ms: t.ms, text, pairs: pairs(text) };
+    return { ms: t.ms, y: t.y, text, pairs: pairs(text) };
   });
+  const canBe = (row, track) => row.ms <= track.durationMs + 1500 && row.ms >= track.durationMs / 4;
   const score = (row, track) => {
-    if (row.ms > track.durationMs + 1500 || row.ms < track.durationMs / 4) return 0;
+    if (!canBe(row, track)) return 0;
     const name = found(track.name, row);
     return name < 0.6 ? 0 : name + found(track.artist, row) / 2;
   };
@@ -63,12 +65,23 @@ export function matchTimes(words, tracks) {
       best[r][t] = Math.max(best[r + 1][t], best[r][t + 1], scores[r][t] ? scores[r][t] + best[r + 1][t + 1] : 0);
     }
   }
-  const got = new Map();
+  const pairsFound = []; // [row, track]
   for (let r = 0, t = 0; r < rows.length && t < tracks.length;) {
-    if (scores[r][t] && best[r][t] === scores[r][t] + best[r + 1][t + 1]) got.set(tracks[t++].uri, rows[r++].ms);
+    if (scores[r][t] && best[r][t] === scores[r][t] + best[r + 1][t + 1]) pairsFound.push([r++, t++]);
     else if (best[r][t] === best[r + 1][t]) r++;
     else t++;
   }
+  const got = new Map(pairsFound.map(([r, t]) => [tracks[t].uri, rows[r].ms]));
+  // Between two songs it knows, as many evenly spaced rows as songs can only be those songs.
+  pairsFound.slice(1).forEach(([r2, t2], i) => {
+    const [r1, t1] = pairsFound[i];
+    const step = (rows[r2].y - rows[r1].y) / (t2 - t1);
+    if (r2 - r1 !== t2 - t1) return;
+    for (let n = 1; n < t2 - t1; n++) {
+      const row = rows[r1 + n];
+      if (Math.abs(row.y - rows[r1].y - n * step) < step / 4 && canBe(row, tracks[t1 + n])) got.set(tracks[t1 + n].uri, row.ms);
+    }
+  });
   return got;
 }
 

@@ -318,6 +318,12 @@ const tests = {
     const got = [...matchTimes(words, tracks)].join(' ');
     assert(got === 't0,181000 t1,182000 t2,192000 t4,167000', got);
     assert(matchTimes([], tracks).size === 0, 'nothing read');
+    // A name it can't read is the song between its neighbours, unless a row is missing there too.
+    const odd = (time, y) => [word('~~', 300, y - 10), word(time, 900, y)];
+    const filled = [...matchTimes([...row(0, '3:01', 50), ...odd('3:02', 110), ...row(2, '3:12', 170), ...row(3, '2:58', 230)], tracks)].join(' ');
+    assert(filled.includes('t1,182000') && filled.split(' ').length === 4, filled);
+    const gap = matchTimes([...row(0, '3:01', 50), ...odd('3:02', 110), ...row(3, '2:58', 230), ...row(4, '2:47', 290)], tracks);
+    assert(gap.size === 3 && !gap.has('t1') && !gap.has('t2'), 'guessed at a gap');
   },
   'sample playlists fit the default 50 minute class, and 45 and 60'() {
     for (const minutes of [[9, 35, 6], [8, 32, 5], [11, 42, 7]]) {
