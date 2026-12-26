@@ -54,14 +54,15 @@ export function artistsFrom(classes) {
 
 /**
  * New songs for each section: [{ pool, byArtists }], where byArtists says some came from her artists, not the ideas.
- * A section is { min, max, songs, ideas: [{ song, artist }], artists: [name] }: the shortest and longest it can be
- * in ms, the most songs it can have (0 if not set), and where to look, best first.
+ * A section is { min, max, songs, ideas: [{ song, artist }], artists: [name], like }: the shortest and longest it can be
+ * in ms, the most songs it can have (0 if not set), where to look, best first,
+ * and what its songs should be like, if it has its own.
  */
 export async function findNew(sections, used, search, { rng = Math.random, onSection = () => {} } = {}) {
   const taken = new Used();
   taken.titles = new Map(used.titles);
   const out = [];
-  for (const [i, { min, max, songs, ideas, artists }] of sections.entries()) {
+  for (const [i, { min, max, songs, ideas, artists, like }] of sections.entries()) {
     onSection(i);
     const pool = [];
     let byArtists = false;
@@ -100,9 +101,10 @@ export async function findNew(sections, used, search, { rng = Math.random, onSec
       const mixed = shuffle(by(x, found), rng);
       if (keep([...mixed.filter(fits), ...mixed.filter((t) => !fits(t))], PER_ARTIST)) byArtists = true;
     }, enough);
-    out.push({ pool, byArtists, enough });
+    out.push({ pool, byArtists, enough, like });
   }
   // A few artists can run out before the last section. It then shares what the others found; a class uses each song once.
-  const all = out.flatMap((s) => s.pool);
-  return out.map(({ pool, byArtists, enough }) => ({ pool: enough() ? pool : [...new Set([...pool, ...all])], byArtists }));
+  // One with its own song shares only with others on that song, unless nothing at all was found for it.
+  const from = (like) => out.filter((s) => like === undefined || s.like === like).flatMap((s) => s.pool);
+  return out.map(({ pool, byArtists, enough, like }) => ({ pool: enough() ? pool : [...new Set([...pool, ...(from(like).length ? from(like) : from())])], byArtists }));
 }
