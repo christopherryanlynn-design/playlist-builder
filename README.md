@@ -4,7 +4,7 @@ Builds playlists that land on an exact time, section by section. Pick a playlist
 
 A section is set by number of songs, by time, or both, and either can be a range, like 3 to 4 songs or 1:30 to 2 minutes. Class still ends on time. A section of more than one song can be told which song to end on.
 
-**Copy a past class** lists the songs in one of your playlists. Mark where each section starts and the page copies the number of songs in each to your setup; do a few classes and the counts become ranges. The page remembers each class you count, in that browser only: your marks and counts, not the songs. The counting happens in the browser and nothing is sent anywhere.
+**Copy a past class** lists the songs in one of your playlists. Mark where each section starts and the page copies the number of songs in each to your setup, with about how long each took, stretched to the class length you've picked. Times you typed stay as they are. Do a few classes and the numbers become ranges. The page remembers each class you count, in that browser only: your marks and each section's totals, not the songs. The counting happens in the browser and nothing is sent anywhere.
 
 To use a song's Spotify Radio, choose **Make one from a song's Radio** in a section's playlist list. Spotify doesn't let apps read Radio or get recommendations, so the page shows how to copy the Radio into your own playlist, then picks that playlist up when you come back.
 

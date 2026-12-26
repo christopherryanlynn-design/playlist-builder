@@ -1,4 +1,4 @@
-import { fitClass, measure, pickOverflow, pickSubset, splitClass, swapOne } from './fit.js';
+import { fitClass, measure, pickOverflow, pickSubset, splitClass, swapOne, timesFromPast } from './fit.js';
 import { toTracks } from './spotify.js';
 import { samplePlaylists } from './sample.js';
 
@@ -224,6 +224,40 @@ const tests = {
     assert(got.map((p) => `${p.section}${p.songs}`).join() === 'a1,b5,c2', JSON.stringify(got));
     assert(got[1].lengthMs === tracks.slice(2, 7).reduce((t, x) => t + x.durationMs, 0), 'wrong length');
     assert(splitClass(tracks, new Map()).length === 0, 'no marks should give no sections');
+  },
+  'past classes give section times that add up to a class of any length'() {
+    const past = [{ breath: 2, warm: 3.6, build: 23.3, steady: 10.9, push: 7, straps: 3 }, { breath: 1.5, warm: 4, build: 19, steady: 14.2, push: 11, straps: 5 }]
+      .map((c) => Object.fromEntries(Object.entries(c).map(([id, m]) => [id, m * MIN])));
+    const learn = ['build', 'steady', 'push'];
+    const set = { breath: 1.75 * MIN, straps: 4 * MIN };
+    let builds = 0;
+    let slowest = 0;
+    for (const classes of [past.slice(0, 1), past]) {
+      for (const minutes of [45, 50, 55]) {
+        const classMs = minutes * MIN;
+        const t = timesFromPast(classes, learn, set, classMs);
+        const spans = learn.map((id) => t[id]);
+        const least = spans.reduce((a, x) => a + x.min, 9.4 * MIN);
+        const most = spans.reduce((a, x) => a + x.max, 9.4 * MIN);
+        assert(least < classMs && most > classMs, `${minutes} min: ${least / MIN} to ${most / MIN}`);
+        const n = (min, max) => ({ count: { min, max } });
+        const targets = [{ min: 1.5 * MIN, max: 2 * MIN }, { min: 0, max: classMs, ...n(1, 1) }, { ...t.build, ...n(5, 6) }, { ...t.steady, ...n(3, 4) }, { ...t.push, ...n(2, 3) }, { min: 3 * MIN, max: 5 * MIN, ...n(1, 1) }];
+        for (const fadeMs of [0, 5000]) {
+          for (let seed = 1; seed <= 6; seed++) {
+            const rng = seeded(seed);
+            const sections = targets.map((targetMs, i) => ({ targetMs, pool: i ? songs(24, rng, `p${i}-`) : songs(12, rng, 'b').map((x, j) => ({ ...x, durationMs: 80_000 + j * 5000 })) }));
+            const t0 = performance.now();
+            const r = fitClass(sections, { rng, fadeMs, classMs, polishMs: 20 });
+            slowest = Math.max(slowest, performance.now() - t0);
+            assert(r.ok, `${minutes} min, ${classes.length} classes, fade ${fadeMs}, seed ${seed}: ${JSON.stringify(r.ends)}`);
+            builds++;
+          }
+        }
+      }
+    }
+    const partial = timesFromPast([{ build: 20 * MIN }], learn, set, 50 * MIN);
+    assert(partial.build.min === 19 * MIN && partial.build.max === 21 * MIN && !partial.steady, JSON.stringify(partial));
+    return `${builds} classes, slowest ${Math.round(slowest)}ms`;
   },
   'overflow covers 2 minutes past the end, with no repeats and one song when one is enough'() {
     for (const fadeMs of [0, 8000]) {

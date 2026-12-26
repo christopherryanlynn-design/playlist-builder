@@ -1,4 +1,4 @@
-import { CLASS_TOLERANCE_MS, fitClass, pickOverflow, splitClass, swapOne } from './fit.js';
+import { CLASS_TOLERANCE_MS, fitClass, pickOverflow, splitClass, swapOne, timesFromPast } from './fit.js';
 import * as spotify from './spotify.js';
 import { samplePlaylists } from './sample.js';
 import { refreshFeedback, setUpFeedback } from './feedback.js';
@@ -52,8 +52,9 @@ function withIds(sections) {
 
 const EARLIER = 'earlier'; // counts copied before the page kept a list of classes
 /**
- * The classes counted so far: playlist id -> { total, starts: [[song index, section id]], counts: { section id: songs } }.
- * Only her marks and counts are kept; names and songs are read from Spotify each time.
+ * The classes counted so far: playlist id -> { total, starts: [[song index, section id]], counts: { section id: songs }, lengths: { section id: ms } }.
+ * Classes counted before minutes were copied have no lengths.
+ * Only her marks and these totals are kept; names and songs are read from Spotify each time.
  */
 function loadPast(sections) {
   try {
@@ -192,6 +193,7 @@ const most = () => total(state.sections, longestTime);
  * Sections set only by songs have no time to stretch: they fill whatever is left.
  */
 function rescale() {
+  learnTimes();
   const length = classMinutes();
   const fixed = state.sections.every(isTimed) ? state.sections.filter((s) => !isRange(s) && !isCounted(s)) : [];
   const ranges = state.sections.filter((s) => !fixed.includes(s));
@@ -271,7 +273,7 @@ function renderSections() {
     };
     const time = (key, props) => el('input', { type: 'text', autocomplete: 'off', maxLength: 6, value: showTime(section[key]), ...props });
     const songs = (key, props) => el('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', maxLength: 2, value: section[key] || '', ...props });
-    const typed = (key, parse) => (e) => { section[key] = e.target.value.trim() ? parse(e.target.value) : undefined; remember(); renderSum(); showPeak(); };
+    const typed = (key, parse) => (e) => { section[key] = e.target.value.trim() ? parse(e.target.value) : undefined; if (parse === parseTime) delete section.fromPast; remember(); renderSum(); showPeak(); };
     // A section of a few songs can build to a chosen one.
     const peak = el('label', { className: 'peak', hidden: true });
     const showPeak = () => {
@@ -292,7 +294,7 @@ function renderSections() {
     return el('li', { style: { '--c': color(i) } },
       el('input', { type: 'text', value: section.name, maxLength: 40, ariaLabel: `Name of section ${i + 1}`, oninput: (e) => { section.name = e.target.value; remember(); } }),
       select,
-      el('button', { className: 'icon quiet', textContent: '✕', ariaLabel: `Remove ${label}`, title: 'Remove section', disabled: state.sections.length === 1, onclick: () => { if (state.radio === section) closeRadio(); state.sections.splice(i, 1); remember(); renderSections(); } }),
+      el('button', { className: 'icon quiet', textContent: '✕', ariaLabel: `Remove ${label}`, title: 'Remove section', disabled: state.sections.length === 1, onclick: () => { if (state.radio === section) closeRadio(); state.sections.splice(i, 1); learnTimes(); remember(); renderSections(); } }),
       el('div', { className: 'limits' },
         el('span', {},
           songs('songs', { placeholder: 'any', ariaLabel: `Songs in ${label}, or the fewest`, oninput: typed('songs', parseCount) }), ' to ',
@@ -441,15 +443,36 @@ function usePast() {
   const { past } = state;
   const tracks = pastTracks();
   const idOf = (s) => (s === EXIT ? EXIT : s.id);
+  const parts = splitClass(tracks, past.starts);
   past.classes.set(past.id, {
     total: tracks.length,
     starts: [...past.starts].map(([i, s]) => [i, idOf(s)]),
-    counts: Object.fromEntries(splitClass(tracks, past.starts).map((p) => [idOf(p.section), p.songs])),
+    counts: Object.fromEntries(parts.map((p) => [idOf(p.section), p.songs])),
+    lengths: Object.fromEntries(parts.map((p) => [idOf(p.section), p.lengthMs])),
   });
   recount();
   $('past-list').value = '';
   choosePast('');
   $('message').scrollIntoView({ block: 'nearest' });
+}
+
+/**
+ * Gives sections of several songs the time they took in past classes, marked `fromPast`. A time she typed
+ * is left alone, and so is a section of one song: its time would only rule out songs.
+ */
+function learnTimes() {
+  const ids = new Set(state.sections.map((s) => s.id));
+  const classes = [...state.past.classes.values()].filter((c) => c.lengths)
+    .map((c) => Object.fromEntries(Object.entries(c.lengths).filter(([id]) => ids.has(id))));
+  const typed = state.sections.filter((s) => isTimed(s) && !s.fromPast);
+  const learn = state.sections.filter((s) => !typed.includes(s) && mostSongs(s) > 1);
+  const middle = (s) => (((s.minutes || 0) + (isRange(s) ? s.max : s.minutes || 0)) / 2) * MIN;
+  const times = timesFromPast(classes, learn.map((s) => s.id), Object.fromEntries(typed.map((s) => [s.id, middle(s)])), (classMinutes() || 50) * MIN);
+  for (const s of state.sections) {
+    const time = learn.includes(s) && times[s.id];
+    if (time) Object.assign(s, { minutes: time.min / MIN, max: time.max / MIN, fromPast: true });
+    else if (s.fromPast) for (const key of ['minutes', 'max', 'fromPast']) delete s[key];
+  }
 }
 
 /** One number where the classes agree, else the range they cover. */
@@ -461,24 +484,26 @@ function recount() {
     if (!songs.length) continue;
     s.songs = Math.min(...songs);
     s.maxSongs = Math.max(...songs) > s.songs ? Math.max(...songs) : undefined;
-    changed.push(`${labelOf(s)} ${showSongs(s.songs, s.maxSongs)}`);
+    changed.push(s);
   }
+  learnTimes();
   savePast();
   remember();
   renderSections();
   renderCounted();
-  say(classes.size ? `Set from ${classes.size} class${classes.size === 1 ? '' : 'es'}: ${changed.join(', ')}.`
-    : 'No classes counted now. Your setup keeps its last counts.');
+  say(classes.size ? `Set from ${classes.size} class${classes.size === 1 ? '' : 'es'}: ${changed.map((s) => `${labelOf(s)} ${sectionTime(s)}`).join('; ')}.`
+    : 'No classes counted now. Your setup keeps its last song counts.');
 }
 
 function renderCounted() {
   const { classes } = state.past;
   $('past-counted').hidden = !classes.size;
-  $('past-classes').replaceChildren(...[...classes].map(([id, { counts }]) => {
+  $('past-classes').replaceChildren(...[...classes].map(([id, { counts, lengths }]) => {
     const name = id === EARLIER ? 'Counts already in your setup' : state.playlists.find((p) => p.id === id)?.name ?? 'A playlist that’s no longer in your list';
-    const parts = state.sections.filter((s) => counts[s.id]).map((s) => `${labelOf(s)} ${[].concat(counts[s.id]).join('–')}`);
+    const parts = state.sections.filter((s) => counts[s.id]).map((s) => `${labelOf(s)} ${[].concat(counts[s.id]).join('–')}${lengths ? ` (${clock(lengths[s.id])})` : ''}`);
+    const note = lengths ? '' : id === EARLIER ? '. Songs only.' : '. Songs only: choose this class again to add its minutes.';
     return el('li', {},
-      el('span', { className: 'song' }, name, el('small', { textContent: parts.join(', ') })),
+      el('span', { className: 'song' }, name, el('small', { textContent: parts.join(', ') + note })),
       el('button', { className: 'quiet', textContent: 'Remove', ariaLabel: `Remove ${name}`, onclick: () => { classes.delete(id); recount(); $('past-title').focus(); } }));
   }));
 }
