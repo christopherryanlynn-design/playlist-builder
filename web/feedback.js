@@ -20,7 +20,8 @@ const $ = (id) => document.getElementById(id);
 
 let about = () => '';
 let endpoint = ENDPOINT;
-let threads = []; // her tickets as last read: [{ report, title, done, at, messages: [{ who, text, reply }] }]
+let threads = []; // her tickets as last read: [{ report, title, done, at, messages: [{ who, text, reply, shots: [picture id] }] }]
+const pictures = new Map(); // picture id -> its data URL, once loaded. One just sent is its own id.
 let reading = 0; // counts reads, so an answer that a newer read or message has overtaken is dropped
 let open = ''; // the ticket whose thread is on show, or '' for a new message
 let shot = ''; // the screenshot to send, a JPEG data URL
@@ -84,6 +85,38 @@ function bubble(text, who) {
   return p;
 }
 
+/** A message, and the screenshots sent with it. */
+function message({ text, who, shots: sent = [] }) {
+  bubble(text, who);
+  for (const id of sent) showSent(id);
+}
+
+/** A screenshot she sent, as a small picture that opens big. */
+async function showSent(id) {
+  const button = Object.assign(document.createElement('button'), { type: 'button', className: 'sent-shot', disabled: true, textContent: 'Loading screenshot…' });
+  $('chat-log').append(button);
+  const url = id.startsWith('data:') ? id : pictures.get(id) ?? await loadPicture(id);
+  if (!url) return void (button.textContent = 'Screenshot couldn’t be loaded');
+  button.disabled = false;
+  button.ariaLabel = 'Open the screenshot you sent';
+  button.replaceChildren(Object.assign(document.createElement('img'), { src: url, alt: '' }));
+  button.onclick = () => {
+    $('shot-big-img').src = url;
+    $('shot-big').showModal();
+    $('shot-big-view').scrollTop = 0;
+  };
+}
+async function loadPicture(id) {
+  try {
+    const { ok, data } = await ask({ picture: id }, READ_MS);
+    if (!ok || !data.ok) return '';
+    pictures.set(id, `data:image/jpeg;base64,${data.picture}`);
+    return pictures.get(id);
+  } catch {
+    return '';
+  }
+}
+
 function showList() {
   shots.set(open, shot);
   $('chat-threads').hidden = false;
@@ -120,7 +153,8 @@ function showThread(id) {
   $('chat-log').hidden = $('chat-form').hidden = false;
   $('chat-log').replaceChildren();
   const thread = find(id);
-  for (const { who, text } of thread?.messages ?? [{ who: 'them', text: HELLO }]) bubble(text, who);
+  for (const m of thread?.messages ?? [{ who: 'them', text: HELLO }]) message(m);
+  $('chat-log').scrollTop = $('chat-log').scrollHeight;
   if (thread) localStorage.setItem(SEEN, JSON.stringify({ ...seen(), [id]: replies(thread) }));
   $('chat-text').value = drafts()[id] ?? '';
   setShot(shots.get(id) ?? '');
@@ -202,7 +236,7 @@ async function takeShot() {
   button.disabled = true;
   $('chat-status').textContent = '';
   try {
-    setShot(await pictureOfPage('#chat, #chat-open'));
+    setShot(await pictureOfPage('#chat, #chat-open, #shot-big'));
     $('chat-shot-remove').focus();
   } catch {
     $('chat-status').textContent = 'This browser can’t take one here. Take a screenshot on your device, then choose it below.';
@@ -249,8 +283,8 @@ async function send(e) {
   try {
     const { status, ok, data } = await ask({ id: pending.id, text, ...(open ? { report: open } : { about: about() }), ...(shot && { screenshot: shot.slice(shot.indexOf(',') + 1) }) }, TIMEOUT_MS);
     if (ok && data.ok) {
-      const said = [{ who: 'me', text }, { who: 'them', text: [data.say, data.question].filter(Boolean).join(' ') }];
-      for (const m of said) bubble(m.text, m.who);
+      const said = [{ who: 'me', text, shots: data.shot ? [shot] : [] }, { who: 'them', text: [data.say, data.question].filter(Boolean).join(' ') }];
+      said.forEach(message);
       reading++; // an answer already on its way won't have this message
       const thread = find(data.report);
       if (thread) {
@@ -314,6 +348,9 @@ export function setUpFeedback(describe, address = ENDPOINT) {
     refreshFeedback();
     $('chat-open').focus();
   };
+  $('shot-big-close').onclick = () => $('shot-big').close();
+  $('shot-big').onclick = (e) => { if (e.target === $('shot-big')) $('shot-big').close(); };
+  $('shot-big').onclose = () => { $('shot-big-img').src = 'data:,'; };
   $('chat-shot-add').onclick = takeShot;
   $('chat-shot-file').onchange = pickShot;
   $('chat-shot-remove').onclick = dropShot;

@@ -28,7 +28,7 @@ For the songs in Spotify's own Radio, choose **My playlists**, then **Copy a son
 
 ## Use it
 
-Open https://christopherryanlynn-design.github.io/playlist-builder/ on any phone or computer. Every push to `main` republishes it. Spotify only lets in people added under User Management in the app's Spotify dashboard.
+Open https://christopherryanlynn-design.github.io/playlist-builder/ on any phone or computer. Every push to `main` republishes it, with a new address for each script so a browser never mixes two releases. Spotify only lets in people added under User Management in the app's Spotify dashboard.
 
 ## Run it on your own computer
 
@@ -61,7 +61,7 @@ With the app running, open http://127.0.0.1:8888/tests.html.
 
 ## Feedback window
 
-The **Feedback** button is always there. When you're not signed in, it says so and asks you to sign in with Spotify first. Send or Shift+Enter sends a message; Enter starts a new line. Each new message is logged as a ticket and answered with its number, sometimes with one question. Each ticket is its own thread, shown by a short name with its number in small print under it: open it from the list to add more to that ticket. The list shows whether each ticket is open or done, and any reply. It's read from Task Master each time, so it's the same in every browser. A comment on the ticket shows up as a reply only if it starts with `Reply:`. Along with the message goes the class setup (section names and times, the timing result, any error showing) and the browser version, but no playlists or songs. **Add a screenshot of the current page** (**Add a screenshot** on a phone) also attaches a picture of the page, which does show playlist and song names; it's shown before it's sent.
+The **Feedback** button is always there. When you're not signed in, it says so and asks you to sign in with Spotify first. Send or Shift+Enter sends a message; Enter starts a new line. Each new message is logged as a ticket and answered with its number, sometimes with one question. Each ticket is its own thread, shown by a short name with its number in small print under it: open it from the list to add more to that ticket. The list shows whether each ticket is open or done, and any reply. It's read from Task Master each time, so it's the same in every browser. A comment on the ticket shows up as a reply only if it starts with `Reply:`. Screenshots you sent show in the thread, under the message they came with; press one to see it full size. Along with the message goes the class setup (section names and times, the timing result, any error showing) and the browser version, but no playlists or songs. **Add a screenshot of the current page** (**Add a screenshot** on a phone) also attaches a picture of the page, which does show playlist and song names; it's shown before it's sent.
 
 It proves who is writing by sending the Spotify sign-in to the household server, which checks it with Spotify and doesn't keep it. The server side is `rosie/playlistfeedback.py` in the private household-bot repo.
 

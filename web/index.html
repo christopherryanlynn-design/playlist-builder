@@ -72,7 +72,7 @@
         </span>
         <span id="sum"></span>
       </div>
-      <p class="hint">Set each section by songs, by time, or both. If it can vary, fill in both boxes, like 3 to 4. <span id="lists-hint">Choose a playlist for each section, or copy a song’s Radio from Spotify. One with neither uses songs from the other sections’ playlists.</span></p>
+      <p class="hint">Set each section by songs, by time, or both. If it can vary, fill in both boxes, like 3 to 4. <span id="lists-hint">Choose a playlist for at least one section. The rest use its songs unless you choose one for them too.</span></p>
       <div id="past" class="panel" hidden>
         <h3 id="past-title" tabindex="-1">Copy a past class</h3>
         <p class="hint">Choose a class you’ve taught and mark the song where each section starts. Each section’s songs and minutes are copied to your setup, except where you’ve typed a time yourself. Add more classes to widen the ranges.</p>
@@ -253,6 +253,10 @@
         <button id="chat-send" class="primary">Send</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="shot-big" aria-label="Screenshot">
+    <button id="shot-big-close" class="icon" aria-label="Close screenshot">✕</button>
+    <div id="shot-big-view" tabindex="0" role="group" aria-label="Screenshot, scrolls"><img id="shot-big-img" src="data:," alt="The screenshot you sent"></div>
   </dialog>
 </body>
 </html>

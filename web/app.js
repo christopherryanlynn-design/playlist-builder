@@ -302,6 +302,16 @@ function renderExtra() {
   $('extra').hidden = !extra.on;
 }
 
+/** Where a section with no playlist of its own gets its songs, said in its list. */
+function sourceIfNone() {
+  const used = [...new Set(state.sections.map((s) => s.playlist).filter(known))];
+  if (!used.length) return 'Choose a playlist';
+  return used.length === 1 ? `Also from ${listName(state.playlists.find((p) => p.id === used[0]))}` : 'A mix of the other sections’ playlists';
+}
+const renderSources = () => {
+  for (const option of $('sections').querySelectorAll('select option.none')) option.textContent = sourceIfNone();
+};
+
 function renderSections() {
   $('sections').classList.toggle('no-lists', byRadio());
   $('sections').replaceChildren(...state.sections.map((section, i) => {
@@ -315,6 +325,7 @@ function renderSections() {
       section.playlist = e.target.value;
       delete section.last;
       remember();
+      renderSources();
       showPeak();
     };
     const time = (key, props) => el('input', { type: 'text', autocomplete: 'off', maxLength: 6, value: showTime(section[key]), ...props });
@@ -331,7 +342,7 @@ function renderSections() {
       peak.hidden = !show;
     };
     const select = el('select', { ariaLabel: `Playlist for ${label}`, onchange: pick },
-      el('option', { value: '', textContent: 'No playlist (uses the others)' }),
+      el('option', { value: '', className: 'none', textContent: sourceIfNone() }),
       ...(state.sample ? [] : [el('option', { value: RADIO, textContent: 'Copy a song’s Spotify Radio…' })]),
       ...playlistOptions());
     select.value = section.playlist;
