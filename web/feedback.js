@@ -20,7 +20,7 @@ const $ = (id) => document.getElementById(id);
 
 let about = () => '';
 let endpoint = ENDPOINT;
-let threads = []; // her tickets as last read: [{ report, title, done, at, messages: [{ who, text, reply, shots: [picture id] }] }]
+let threads = []; // her tickets as last read: [{ report, title, done, at, todo: { text, closes }, messages: [{ who, text, reply, shots: [picture id] }] }]
 const pictures = new Map(); // picture id -> its data URL, once loaded. One just sent is its own id.
 let reading = 0; // counts reads, so an answer that a newer read or message has overtaken is dropped
 let open = ''; // the ticket whose thread is on show, or '' for a new message
@@ -36,7 +36,19 @@ const read = (store, key, empty) => {
   }
 };
 const nameOf = (t) => t?.title || 'Your message';
-const stateOf = (t) => (t.done ? '✓ Done' : 'Open');
+/** What a ticket waits on her for: { text, closes }. `closes` is false for a question, which only moves it on. */
+const todoOf = (t) => (t && !t.done && t.todo) || null;
+const stateOf = (t) => {
+  if (t.done) return '✓ Done';
+  const todo = todoOf(t);
+  return todo ? (todo.closes ? 'Your turn' : 'Needs your answer') : 'Open';
+};
+/** How many tickets wait on her, in words. */
+const waiting = () => {
+  const n = threads.filter(todoOf).length;
+  return n ? `${n} ${n === 1 ? 'ticket needs' : 'tickets need'} something from you.` : '';
+};
+const todoLabel = (todo) => (todo.closes ? 'To close this' : 'Please answer');
 const find = (id) => threads.find((t) => t.report === id);
 /** Ticket -> how many replies she has seen there. */
 const seen = () => read(localStorage, SEEN, {});
@@ -56,7 +68,7 @@ export async function ask(body, ms) {
 /** Reads her tickets again. They live in Task Master; nothing is kept here but how many replies she's seen. */
 async function readThreads() {
   const turn = ++reading;
-  $('chat-list-status').textContent = threads.length ? '' : 'Loading your messages…';
+  $('chat-list-status').textContent = threads.length ? waiting() : 'Loading your messages…';
   let problem = '';
   try {
     const { ok, data } = await ask({ threads: true }, READ_MS);
@@ -67,7 +79,7 @@ async function readThreads() {
     if (turn !== reading) return;
     problem = err.status === 401 ? 'Your Spotify sign-in has expired. Sign in again.' : NOT_LOADED;
   }
-  $('chat-list-status').textContent = problem || (threads.length ? '' : 'Nothing sent yet.');
+  $('chat-list-status').textContent = problem || (threads.length ? waiting() : 'Nothing sent yet.');
   if (!$('chat-threads').hidden) renderList();
   else if (!$('chat-form').hidden) label();
 }
@@ -128,12 +140,16 @@ function showList() {
 function renderList() {
   const focused = $('chat-list').contains(document.activeElement) && document.activeElement.dataset.id;
   const had = seen();
-  $('chat-list').replaceChildren(...threads.map((t) => {
+  // The ones waiting on her come first; otherwise the server's order, newest first.
+  const inOrder = [...threads.filter(todoOf), ...threads.filter((t) => !todoOf(t))];
+  $('chat-list').replaceChildren(...inOrder.map((t) => {
     const button = document.createElement('button');
     const day = new Date(t.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     const isNew = replies(t) > (had[t.report] ?? 0);
     const note = [unbroken(t.report), stateOf(t), isNew && 'New reply', day].filter(Boolean).join(' · ');
-    for (const [tag, text] of [['b', nameOf(t)], ['small', note]]) {
+    const todo = todoOf(t);
+    const step = todo && `${todoLabel(todo)}: ${unbroken(todo.text)}`;
+    for (const [tag, text] of [['b', nameOf(t)], ['small', note], step && ['span', step]].filter(Boolean)) {
       button.append(Object.assign(document.createElement(tag), { textContent: text }));
     }
     button.classList.toggle('new', isNew);
@@ -169,6 +185,11 @@ function label() {
   $('chat-title').textContent = open ? nameOf(thread) : 'New message';
   $('chat-ref').hidden = !open;
   $('chat-ref').textContent = [unbroken(open), thread && stateOf(thread)].filter(Boolean).join(' · ');
+  const todo = todoOf(thread);
+  $('chat-todo').hidden = !todo;
+  $('chat-todo-label').textContent = todo ? todoLabel(todo) : '';
+  $('chat-todo-text').textContent = todo ? unbroken(todo.text) : '';
+  $('chat-todo-next').hidden = !todo?.closes;
   $('chat-state').textContent = thread?.done ? 'This one is marked done. Writing here opens it again.' : '';
   $('chat-note').textContent = open ? 'Adds to this ticket.' : 'Your class setup is sent too.';
   $('chat-back').hidden = false;
@@ -290,6 +311,7 @@ async function send(e) {
       if (thread) {
         thread.messages.push(...said);
         thread.done = false; // the server reopens it
+        thread.todo = null; // she's answered, so it isn't waiting on her
       } else threads.unshift({ report: data.report, title: text.split('\n')[0], done: false, at: new Date().toISOString(), messages: said });
       saveDraft(open, '');
       shots.delete(open);
