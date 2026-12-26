@@ -1,4 +1,4 @@
-import { CLASS_TOLERANCE_MS, SECTION_TOLERANCE_MS, fillPools, fitClass, inOrder, pickOverflow, shuffle, splitClass, swapOptions, timesFromPast } from './fit.js';
+import { CLASS_TOLERANCE_MS, SECTION_TOLERANCE_MS, fillPools, fitClass, inOrder, keepLocked, pickOverflow, shuffle, splitClass, swapOptions, timesFromPast } from './fit.js';
 import { neighbours, parsePlayed, timeMix } from './mix.js';
 import { readTimes } from './read.js';
 import * as spotify from './spotify.js';
@@ -1064,6 +1064,19 @@ function showResult() {
   $('result-title').focus({ preventScroll: true });
 }
 
+/** The songs she locked in the class on show. One a section is set to end on comes from the setup instead. */
+const lockedNow = () => (state.result ? state.result.plan.flatMap((tracks, i) => {
+  const { setup } = state.result;
+  const { id, name, last, picks } = setup[i];
+  // A song shared from another section is that one's suggestion, so its place in the order there means nothing here.
+  const shared = (uri) => { const idea = setup.map((s) => s.picks.get(uri)?.idea).find(Boolean); return idea && { idea }; };
+  return tracks.map((track, index) => ({ id, section: name, index, track, pick: picks.get(track.uri) ?? shared(track.uri) })).filter(({ track }) => isLocked(track) && track.uri !== last?.uri);
+}) : []);
+const lockNote = ({ kept, lost }) => [
+  kept.length && `Kept your ${kept.length === 1 ? 'locked song' : `${kept.length} locked songs`}.`,
+  ...lost.map(({ track, section, why }) => `${track.name} couldn’t stay: ${{ section: `${section} was removed`, taken: 'it’s chosen somewhere else in class', room: `it doesn’t fit in ${section} now` }[why]}.`),
+].filter(Boolean).join(' ');
+
 /**
  * `found` (section -> songs) has the new songs found for sections that aren't on a playlist. With `allNew`, that's every section
  * and nothing comes from her playlists. `picks` (section -> uri -> { at, idea }) says which of the AI model's suggestions led to them.
@@ -1102,22 +1115,31 @@ async function build(found = new Map(), { asked = '', picks = new Map(), allNew 
   const pinned = [...setup.map((s) => s.last), exit.song].filter(Boolean);
   const twice = pinned.find((t, i) => pinned.findIndex((o) => o.uri === t.uri) < i);
   if (twice) throw new Error(`${twice.name} is chosen in two places. Pick a different song for one of them.`);
+  const fadeMs = fadeSeconds() * 1000;
+  const locks = keepLocked(lockedNow(), setup, { fadeMs, classMs, taken: new Set(pinned.map((t) => t.uri)) });
   state.locked.clear();
   state.removed.clear();
   state.undo = [];
   state.cuts = [];
   $('sections').querySelector('.cut')?.remove();
   state.swapped.clear();
-  const fadeMs = fadeSeconds() * 1000;
   state.result = null;
   state.newSongs = found.size > 0;
   state.asked = asked;
   for (const t of setup.map((s) => s.last).filter(Boolean)) state.locked.add(t.uri);
-  const first = setup.map((s) => ({ ...s, locked: s.last ? [{ index: Infinity, track: s.last }] : [] }));
+  for (const { id, track, pick } of locks.kept) {
+    state.locked.add(track.uri);
+    if (!pick) continue;
+    // Still one of the AI model's suggestions, though this time it may not have made it.
+    const s = setup.find((x) => x.id === id);
+    s.picks = new Map([...s.picks, [track.uri, pick]]);
+    if (pick.at !== undefined) s.order?.set(track.uri, pick.at);
+  }
+  const first = setup.map((s) => ({ ...s, locked: [...locks.kept.filter((l) => l.id === s.id), ...(s.last ? [{ index: Infinity, track: s.last }] : [])] }));
   setResult(fitClass(first, { fadeMs, classMs, exclude: new Set(exit.song && [exit.song.uri]) }), { setup, fadeMs, classMs, exit, extra, made, allNew });
   $('name').value = `${state.sample ? '' : `${typeName()} `}${classMinutes()} min class, ${today()}`;
   $('result-from').textContent = '';
-  $('result-said').textContent = '';
+  $('result-said').textContent = lockNote(locks);
   $('result').hidden = false;
   showResult();
 }
@@ -1197,7 +1219,7 @@ async function buildFresh(radio) {
         ideas: ideas[i] ?? [], artists: [...shuffle(own), ...shuffle(all.filter((a) => !own.includes(a)))],
       };
     });
-    const used = new Used(classes.flatMap((c) => c.tracks));
+    const used = new Used([...classes.flatMap((c) => c.tracks), ...lockedNow().map((l) => l.track)]);
     const names = finding.map(labelOf);
     const found = await findNew(wanted, used, (text) => spotify.findSongs(text, SEARCH_MOST), { onSection: (i) => status(`Finding songs for ${names[i]}…`) });
     if (state.sections !== sections) return; // another class type was opened meanwhile
@@ -1206,7 +1228,7 @@ async function buildFresh(radio) {
     await build(new Map(finding.map((s, i) => [s, found[i].pool])), { asked, picks: new Map(finding.map((s, i) => [s, found[i].picks])), allNew: !radio, made });
     if (radio ? songs.length === 1 : style) $('name').value = `${typeName()} ${classMinutes()} min class, ${radio ? `like ${songs[0].slice(0, 50)}` : style.slice(0, 50)}, ${today()}`;
     const mixed = names.filter((_, i) => found[i].byArtists);
-    $('result-from').textContent = `${old.length ? `${finding.length < sections.length ? 'The suggested songs aren’t' : 'All new: nothing here is'} in the ${old.length === 1 ? 'playlist' : `${old.length} playlists`} you ticked. ` : ''}${style
+    $('result-from').textContent = `${old.length ? `${finding.length < sections.length ? 'The suggested songs aren’t' : state.locked.size ? 'Apart from any you locked, nothing here is' : 'All new: nothing here is'} in the ${old.length === 1 ? 'playlist' : `${old.length} playlists`} you ticked. ` : ''}${style
       ? `Songs were suggested ${radio ? (songs.length ? `to go with ${quoted(songs, ' and ')}` : 'to suit the vibes you typed') : `for “${style}”`}.${mixed.length ? ` There weren’t enough for ${mixed.join(', ')}, so your ticked playlists’ artists filled in.` : ''}`
       : 'They’re other songs by the artists in those playlists.'}`;
     renderRules();
@@ -1613,6 +1635,7 @@ function renderRules() {
     `A section set to one time ends within ${seconds(SECTION_TOLERANCE_MS)} of plan. A range of time or songs is kept to exactly.`,
     'No song is used twice, including in the exit and extra songs. Another version of it counts as a different song, except in a class of new songs.',
     'Any song that fits can be picked, in any order. Spotify doesn’t tell the page a song’s speed (BPM), energy or lyrics, so those come from the playlists you choose, or the songs, vibe or style you ask for. In a section with a vibe, the AI model’s suggestions play in the order it gave them.',
+    'A locked song stays when you shuffle or build again, even if its section now uses other songs. It only goes if its section is removed, it no longer fits, or it’s chosen somewhere else in class.',
     'Podcasts, local files, repeats and songs Spotify can’t play are skipped.',
     'If nothing fits, you get the closest class, with the sections that miss marked.',
   ]);
