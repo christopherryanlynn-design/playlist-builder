@@ -41,9 +41,11 @@ input[type=number] { width: 5.2em; }
 #type { min-width: 11em; }
 
 #sections { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-#sections li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 44px; gap: 8px; align-items: center; background: var(--card); padding: 10px; border-radius: 10px; border-left: 6px solid var(--c); }
-#sections .like { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-#sections .like[hidden] { display: none; }
+#sections li { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; gap: 8px; align-items: center; background: var(--card); padding: 10px; border-radius: 10px; border-left: 6px solid var(--c); }
+#sections .source { display: flex; flex-wrap: wrap; gap: 8px; }
+#sections .like { grid-column: 1 / -1; }
+#sections .like label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+#sections li > select, #sections .follows { grid-column: 1 / -1; margin: 0; }
 #sections input[type=text], #sections select { width: 100%; }
 .limits { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; }
 .limits > span { white-space: nowrap; }
@@ -188,6 +190,12 @@ summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
 @media (max-width: 560px) {
   .wide { display: none; }
   #sections li { grid-template-columns: minmax(0, 1fr) 44px; }
-  #sections li > select { grid-column: 1 / -1; }
+  #sections .source { grid-column: 1 / -1; grid-row: 2; }
   #sections .icon { grid-column: 2; grid-row: 1; }
+  /* All three fit on one line without their dots; the chosen one is outlined and bold. */
+  #sections .source { flex-wrap: nowrap; gap: 6px; }
+  #sections .choice { position: relative; flex: 1 1 auto; justify-content: center; padding: 0 6px; white-space: nowrap; }
+  #sections .choice input { position: absolute; opacity: 0; }
+  #sections .choice:has(:checked) { font-weight: 600; }
+  #sections .choice:has(:focus-visible) { outline: 3px solid #e0a03c; outline-offset: 2px; }
 }

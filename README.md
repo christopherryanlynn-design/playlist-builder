@@ -4,10 +4,11 @@ Builds playlists that land on an exact time, section by section. Name one song a
 
 A section is set by number of songs, by time, or both, and either can be a range, like 3 to 4 songs or 1:30 to 2 minutes. Class still ends on time. A section of more than one song can be told which song to end on.
 
-**Each section chooses where its songs come from.** Set one or more; a section left alone follows the others. A new setup starts with the first section on a song's radio, so naming one song and pressing Enter builds the whole class.
+**Each section chooses where its songs come from.** **Radio**, **Playlist** and **Same as others** sit side by side in each one, and choosing one clears the others. Set at least one section to Radio or Playlist; the rest can follow it. A new setup starts with the first section on Radio, so naming one song and pressing Enter builds the whole class.
 
-- **A song's radio:** type a song. An AI model on the household server suggests songs like it that suit the section and the page looks them up on Spotify. It repeats nothing from the playlists you tick, and if there aren't enough songs, other ones by those playlists' artists fill in. These aren't the songs in Spotify's own Radio, which Spotify doesn't let apps read.
-- **A playlist:** any of yours. The section uses only its songs.
+- **Radio:** type a song. An AI model on the household server suggests songs like it that suit the section and the page looks them up on Spotify. It repeats nothing from the playlists you tick, and if there aren't enough songs, other ones by those playlists' artists fill in. These aren't the songs in Spotify's own Radio, which Spotify doesn't let apps read.
+- **Playlist:** any of yours. The section uses only its songs.
+- **Same as others:** songs from wherever the other sections get theirs.
 
 Each **class type** (Signature, Reset, Sculpt, or one you add) keeps its own length, sections, songs, playlists and past classes. A new type starts as a copy of Signature.
 
@@ -22,7 +23,7 @@ Each **class type** (Signature, Reset, Sculpt, or one you add) keeps its own len
 
 **Copy a past class** lists the songs in one of your playlists. Mark where each section starts and the page copies the number of songs in each to your setup, with about how long each took, stretched to the class length you've picked. The exit song is one song, so the songs after it are marked as extra songs; both are counted and remembered but don't change your setup. Times you typed stay as they are. Do a few classes and the numbers become ranges. The page remembers each class you count, in that browser only: your marks and each section's totals, not the songs. The counting happens in the browser and nothing is sent anywhere.
 
-For the songs in Spotify's own Radio, choose **Copy Spotify's own Radio** in a section's list and find the song. Spotify doesn't let apps read Radio or get recommendations, so the page opens the song in Spotify and shows how to copy its Radio into your own playlist, then picks that playlist up when you come back and lists it as that song's Radio.
+For the songs in Spotify's own Radio, choose Radio for a section, type the song if you like, and press **Copy Spotify's own Radio instead**. Spotify doesn't let apps read Radio or get recommendations, so the page opens the song in Spotify and shows how to copy its Radio into your own playlist, then picks that playlist up when you come back, sets the section to Playlist, and lists it as that song's Radio.
 
 **Time a mixed playlist** adds up a playlist played with Spotify's Mix on. Mix shortens each song by a different amount, and Spotify doesn't give apps the shortened times, so the page reads them off the screen. **Read times from Spotify** asks you to share the Spotify window, then picks up each time as you scroll through the playlist and chimes when it has them all (computers only, no screenshots needed). Or paste, drop or choose screenshots of it, on any device. The reading happens in the browser and pictures aren't sent anywhere. Any time can be typed or corrected, and after three the rest are estimated. The page keeps a running clock, says how far class is from its length, and lets you pick the song class ends on. If you reorder the playlist, press **Reload songs from Spotify** and it marks only the times whose neighbouring songs changed. Times are kept in that browser only, with Spotify's IDs for the playlist and songs.
 
