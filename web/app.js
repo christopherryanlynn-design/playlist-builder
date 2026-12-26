@@ -715,12 +715,31 @@ function stopWatching() {
   $('mix-watch').textContent = 'Read times from Spotify';
 }
 
+/** Two soft notes for when every song is read, since Spotify is in front by then. Made on a click, or browsers keep it silent. */
+function chime() {
+  const audio = new AudioContext();
+  return () => [660, 880].forEach((pitch, i) => {
+    const at = audio.currentTime + i * 0.18;
+    const note = new OscillatorNode(audio, { frequency: pitch });
+    const volume = new GainNode(audio, { gain: 0 });
+    volume.gain.setValueAtTime(0.15, at);
+    volume.gain.exponentialRampToValueAtTime(0.001, at + 0.5);
+    note.connect(volume).connect(audio.destination);
+    note.start(at);
+    note.stop(at + 0.5);
+  });
+}
+
 /** Reads the times as she scrolls through the playlist in a window she shares, until every song has been seen. */
 async function watchSpotify() {
   if (watching) return stopWatching();
   let stream;
+  const done = chime();
   try {
-    stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    // Offers windows first, not the whole screen, and brings Spotify to the front once it's chosen.
+    const controller = window.CaptureController && new CaptureController();
+    controller?.setFocusBehavior?.('focus-captured-surface');
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: 'window' }, audio: false, monitorTypeSurfaces: 'exclude', ...(controller && { controller }) });
   } catch {
     $('mix-status').textContent = 'No window was shared. Press Read times from Spotify again and choose the Spotify window.';
     return;
@@ -742,7 +761,10 @@ async function watchSpotify() {
       document.title = `${count} read`; // seen on the browser's tab while Spotify is in front
       await pause(300);
     }
-    if (stillOn(run)) $('mix-status').textContent = readSummary(run);
+    if (stillOn(run)) {
+      $('mix-status').textContent = readSummary(run);
+      if (run.reads.size === run.tracks.length) done();
+    }
   } catch {
     $('mix-status').textContent = 'The times couldn’t be read. Check your internet connection and try again.';
   } finally {
@@ -1150,9 +1172,10 @@ $('past-use').onclick = usePast;
 $('mix-open').onclick = openMix;
 $('mix-watch').onclick = watchSpotify;
 $('mix-watch').hidden = !canWatch;
-$('mix-shots').classList.toggle('primary', !canWatch);
+$('mix-shots').className = canWatch ? 'quiet' : 'primary';
+$('mix-shots').textContent = canWatch ? 'Use screenshots instead' : 'Add screenshots';
 $('mix-how').textContent = canWatch
-  ? 'Choose the Spotify window when asked, then scroll through the playlist there. Or take screenshots of it and paste or drop them here. Nothing you share leaves this computer.'
+  ? 'Open the playlist in Spotify, press the button and choose the Spotify window. Then just scroll down the playlist: you’ll hear a chime when every song is read. No screenshots needed, and nothing leaves this computer.'
   : 'Take screenshots of the playlist in Spotify, showing every song’s time, then add them all at once. The pictures stay on this device.';
 $('mix-shots').onclick = () => $('mix-files').click();
 $('mix-files').onchange = async (e) => { await readShots(e.target.files); e.target.value = ''; };
