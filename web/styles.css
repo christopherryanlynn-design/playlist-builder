@@ -51,13 +51,19 @@ input[type=number] { width: 5.2em; }
 #past h4 { margin: 14px 0 0; font-size: .95rem; }
 #past-classes { margin: 0; padding: 0; list-style: none; }
 #past-classes li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0; }
-#past-songs { max-height: 420px; overflow-y: auto; }
 #past-songs li { grid-template-columns: 3.6em minmax(0, 1fr) minmax(0, 13em); border-left: 6px solid var(--c); }
 #past-songs li.starts select { border-color: var(--accent); font-weight: 600; }
 #past-songs select { width: 100%; }
 @media (max-width: 560px) {
   #past-songs li { grid-template-columns: 3.6em minmax(0, 1fr); }
   #past-songs select { grid-column: 2; }
+}
+/* With room to spare, the panel outgrows the page so a whole class shows at once, read down each column. */
+@media (min-width: 1000px) {
+  #past { width: min(100vw - 64px, 1300px); margin-left: 50%; transform: translateX(-50%); }
+  #past-songs { columns: 380px; column-gap: 16px; }
+  #past-songs li { break-inside: avoid; grid-template-columns: 3em minmax(0, 1fr) 12.5em; }
+  #past-songs select { padding-inline: 6px; }
 }
 #past-sum { white-space: pre-line; }
 #past-sum:empty, #past-missing:empty { display: none; }
