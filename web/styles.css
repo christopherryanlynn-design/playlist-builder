@@ -127,6 +127,12 @@ summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
 #chat { position: fixed; inset: auto 16px 16px auto; margin: 0; width: min(380px, calc(100vw - 32px)); max-height: min(560px, calc(100dvh - 32px)); padding: 14px; flex-direction: column; gap: 10px; background: var(--page); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 30px rgb(28 37 48 / .25); }
 #chat[open] { display: flex; }
 #chat h2 { margin: 0; }
+#chat-back { padding-left: 0; }
+#chat-threads { min-height: 0; overflow-y: auto; }
+#chat-list { list-style: none; margin: 10px 0 0; padding: 0; }
+#chat-list button { display: block; width: 100%; margin-top: 8px; text-align: left; }
+#chat-list b, #chat-list small { display: block; }
+#chat-list span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 #chat-log p { margin: 0; padding: 9px 12px; max-width: 88%; border-radius: 10px; overflow-wrap: anywhere; white-space: pre-line; }
 #chat-log .them { align-self: flex-start; background: var(--card); border: 1px solid var(--line); }
