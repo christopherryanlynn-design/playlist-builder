@@ -37,12 +37,13 @@ With the app running, open http://127.0.0.1:8888/tests.html.
 | `web/spotify.js` | Sign-in (PKCE, no client secret) and playlist calls. |
 | `web/app.js` | The page. |
 | `web/feedback.js` | The Feedback window. Sends messages to the household server, which logs them in Task Master. |
+| `web/screenshot.js` | Draws a picture of the page for a feedback message. |
 | `web/sample.js` | Made-up songs for trying it without an account. |
 | `serve.py` | Local web server, reachable only from this computer. |
 
 ## Feedback window
 
-Signed-in people get a **Feedback** button. Each message is logged as a ticket and answered with its number, sometimes with one question. Along with the message goes the class setup (section names and times, the timing result, any error showing) and the browser version, but no playlists or songs.
+Signed-in people get a **Feedback** button. Each message is logged as a ticket and answered with its number, sometimes with one question. Along with the message goes the class setup (section names and times, the timing result, any error showing) and the browser version, but no playlists or songs. **Add a screenshot of the page** also attaches a picture of the page, which does show playlist and song names; it's shown before it's sent.
 
 It proves who is writing by sending the Spotify sign-in to the household server, which checks it with Spotify and doesn't keep it. The server side is `rosie/playlistfeedback.py` in the private household-bot repo.
 

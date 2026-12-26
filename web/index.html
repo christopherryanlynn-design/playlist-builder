@@ -139,6 +139,15 @@
     </div>
     <form id="chat-form">
       <textarea id="chat-text" rows="3" maxlength="4000" aria-label="Your message" aria-describedby="chat-note"></textarea>
+      <div id="chat-shot-box" hidden>
+        <div id="chat-shot-view" tabindex="0" role="group" aria-label="Your screenshot"><img id="chat-shot-img" src="data:," alt="A picture of the page"></div>
+        <div class="row between">
+          <span class="hint">Playlist and song names on the page show in it.</span>
+          <button type="button" id="chat-shot-remove" class="quiet">Remove</button>
+        </div>
+      </div>
+      <button type="button" id="chat-shot-add" class="quiet">Add a screenshot of the page</button>
+      <label id="chat-shot-pick" hidden>Choose a picture <input id="chat-shot-file" type="file" accept="image/*"></label>
       <p id="chat-status" role="status"></p>
       <div class="row between">
         <span id="chat-note" class="hint">Your class setup is sent too.</span>
