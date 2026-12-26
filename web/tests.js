@@ -412,7 +412,7 @@ const tests = {
 
   'song search asks for each word, and lists each song once with the best known first'() {
     assert(queryFor('h') === '' && queryFor('!!! ??') === '', 'searched for too little');
-    assert(queryFor('Holocene by Bon I') === '(recording:"Holocene" OR artist:"Holocene") AND (recording:"Bon" OR artist:"Bon") AND (recording:"I" OR artist:"I" OR recording:I* OR artist:I*)', queryFor('Holocene by Bon I'));
+    assert(queryFor('Holocene by Bon I') === '(recording:"Holocene"^4 OR artist:"Holocene") AND (recording:"Bon"^4 OR artist:"Bon") AND (recording:"I"^4 OR artist:"I" OR recording:I*^4 OR artist:I*)', queryFor('Holocene by Bon I'));
     const on = (title, name, score, releases, more) => ({ title, score, releases: Array(releases).fill({}), 'artist-credit': [{ name, joinphrase: ' & ' }, { name: 'Z' }], ...more });
     const songs = songsFrom([on('Halo (live)', 'Cover', 100, 1), on('Halo', 'Star', 95, 30), on('Halo (remix)', 'Star', 100, 2), on('Halo', 'Film', 100, 40, { video: true }), { title: 'No artist' }]);
     assert(JSON.stringify(songs) === JSON.stringify([{ song: 'Halo', artist: 'Star & Z' }, { song: 'Halo (live)', artist: 'Cover & Z' }]), JSON.stringify(songs));

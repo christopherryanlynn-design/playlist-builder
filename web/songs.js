@@ -6,16 +6,18 @@ const API = 'https://musicbrainz.org/ws/2/recording';
 const WAIT_MS = 400; // after the last key
 const GAP_MS = 1_100; // MusicBrainz asks for no more than one search a second
 const GIVE_UP_MS = 8_000;
+const TRIES = 5;
 const MOST = 6;
 
-/** What to ask for: every word in the title or the artist, the last one perhaps half typed. Empty if there's too little. */
+/** What to ask for: every word in the title or the artist, the last one perhaps half typed. A title counts for more, or a band called
+ * Holocene would hide the song. Empty if there's too little. */
 export function queryFor(text) {
   const words = text.replace(/\sby\s/i, ' ').replace(/["\\]/g, ' ').split(/[\s,&]+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
   if (words.join('').length < 3) return '';
   return words.map((word, i) => {
     const start = word.replace(/[^\p{L}\p{N}]/gu, '');
     const forms = [`"${word}"`, ...(i === words.length - 1 ? [`${start}*`] : [])];
-    return `(${forms.flatMap((f) => [`recording:${f}`, `artist:${f}`]).join(' OR ')})`;
+    return `(${forms.flatMap((f) => [`recording:${f}^4`, `artist:${f}`]).join(' OR ')})`;
   }).join(' AND ');
 }
 
@@ -40,11 +42,16 @@ const found = new Map(); // query -> songs
 let nextAt = 0;
 async function search(query, signal) {
   if (found.has(query)) return found.get(query);
-  const wait = nextAt - Date.now();
-  if (wait > 0) await new Promise((done) => { setTimeout(done, wait); });
-  signal.throwIfAborted();
-  nextAt = Date.now() + GAP_MS;
-  const res = await fetch(`${API}?${new URLSearchParams({ query, fmt: 'json', limit: 50 })}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(GIVE_UP_MS)]) });
+  let res;
+  // MusicBrainz often turns a search away because it's busy, and takes it a moment later.
+  for (let tries = 0; tries < TRIES && !res?.ok; tries++) {
+    const wait = nextAt - Date.now();
+    if (wait > 0) await new Promise((done) => { setTimeout(done, wait); });
+    signal.throwIfAborted();
+    nextAt = Date.now() + GAP_MS;
+    res = await fetch(`${API}?${new URLSearchParams({ query, fmt: 'json', limit: 100 })}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(GIVE_UP_MS)]) });
+    if (!res.ok && res.status !== 503) break;
+  }
   if (!res.ok) throw new Error(`MusicBrainz said ${res.status}`);
   const songs = songsFrom((await res.json()).recordings);
   found.set(query, songs);
