@@ -2,13 +2,17 @@
 
 Builds playlists that land on an exact time, section by section. Name one song and it fills the class with songs like it, or use your own playlists. It chooses whole songs so class ends within 1 second of the target and each section ends on a song change, within 30 seconds of plan and usually closer. An exit song starts as class time is up, long enough to cover 2 more minutes if class runs over; a checkbox turns it off.
 
-A section is set by number of songs, by time, or both, and either can be a range, like 3 to 4 songs or 1:30 to 2 minutes. Class still ends on time. A section of more than one song can be told which song to end on.
+A section is set by number of songs, by time, or both, and either can be a range, like 3 to 4 songs or 1:30 to 2 minutes: press **or a range** for the second box. Class still ends on time. A section of more than one song can be told which song to end on.
 
 **Each section chooses where its songs come from.** **Radio**, **Playlist** and **Same as others** sit side by side in each one, and choosing one clears the others. Set at least one section to Radio or Playlist; the rest can follow it. A new setup starts with the first section on Radio, so naming one song and pressing Enter builds the whole class.
 
-- **Radio:** type a song. An AI model on the household server suggests songs like it that suit the section and the page looks them up on Spotify. It repeats nothing from the playlists you tick, and if there aren't enough songs, other ones by those playlists' artists fill in. These aren't the songs in Spotify's own Radio, which Spotify doesn't let apps read.
+- **Radio:** type a song, and choose it from the list that appears if it's there. The list comes from [MusicBrainz](https://musicbrainz.org), an open song database, not Spotify, because the song goes to an AI model and Spotify's policy doesn't allow its content there. An AI model on the household server suggests songs like it that suit the section and the page looks them up on Spotify. It repeats nothing from the playlists you tick, and if there aren't enough songs, other ones by those playlists' artists fill in. These aren't the songs in Spotify's own Radio, which Spotify doesn't let apps read.
 - **Playlist:** any of yours. The section uses only its songs.
 - **Same as others:** songs from wherever the other sections get theirs.
+
+**Vibe** is what a section should feel like, like "slowly builds in pace and energy". An AI model picks songs for it, and they play in the order it gave them. **Save this vibe** keeps it as that section's usual one for the class type, in that browser only: type something else for one class, and **Use saved vibe** brings the usual one back. A section on Radio needs a song, a vibe or both. A section on Playlist has no vibe, because its songs can't be put into an AI model.
+
+**It learns what suits each section.** When you save a class, the page remembers which of the AI model's suggestions you kept in each section and which you swapped out, and tells the model next time. It keeps the last 8 of each, in that browser only, and only in the model's own words, never songs read from Spotify. **What shapes your playlist** lists them, with a button to forget them. Spotify doesn't give this app a song's BPM, so pace is the model's judgement.
 
 Each **class type** (Signature, Reset, Sculpt, or one you add) keeps its own length, sections, songs, playlists and past classes. A new type starts as a copy of Signature.
 
@@ -16,12 +20,12 @@ Each **class type** (Signature, Reset, Sculpt, or one you add) keeps its own len
 
 **Sections are numbered** in the setup, the timeline and the class, so colour is never the only way to tell them apart. The six section colours avoid red and green.
 
-**If you change the setup after building**, the class says so and offers **Build again**, and the save button reads **Save the older class**. Changing the setup back clears it. **Swap** says whether other songs had to change to keep the timing, and marks the ones it brought in **New**.
+**If you change the setup after building**, the class says so and offers **Build again**, and the save button reads **Save the older class**. Changing the setup back clears it. **Swap** lists songs to use instead, a few at a time, with the ones that leave the rest of class alone first; each opens in Spotify, so you can hear it. **Pick for me** chooses one. Swap says whether other songs had to change to keep the timing, and marks the ones it brought in **New**.
 
 **Build with new songs** makes a class that repeats nothing from the playlists you tick. Classes you've counted and playlists named for the class type, like "Signature 3", are ticked to start with. It goes by title and artist, so another version of a song counts as a repeat. A song Spotify no longer plays, or a local file, isn't checked.
 
 - **With no style**, it finds other songs by the artists in the ticked playlists. If you've marked where a class's sections start, each section uses the artists you've played in it.
-- **With a style**, like "indie pop vibes", an AI model on the household server suggests songs for each section and the page looks them up on Spotify. If there aren't enough, artists from the ticked playlists fill in, and the result says where. The model gets only the style or songs as you typed them, the class type, and the section names and times: Spotify's policy doesn't allow its content to be put into an AI model.
+- **With a style**, like "indie pop vibes", an AI model on the household server suggests songs for each section and the page looks them up on Spotify. If there aren't enough, artists from the ticked playlists fill in, and the result says where. The model gets only the style, songs and vibes as you typed or chose them, the class type, the section names and times, and its own earlier suggestions that you saved or swapped out: Spotify's policy doesn't allow its content to be put into an AI model.
 
 **What shapes your playlist** lists the rules the page always follows, your settings as they are now, and what went into the class on show: locked and swapped-out songs, and, for a style or a song's radio, the exact prompt the AI model was given. The server sends that prompt with its answer, so it isn't copied here.
 
@@ -54,6 +58,7 @@ With the app running, open http://127.0.0.1:8888/tests.html.
 | --- | --- |
 | `web/fit.js` | Chooses the songs. Knows nothing about Spotify, so another music service could use it. |
 | `web/fresh.js` | Finds songs that haven't been used before. |
+| `web/songs.js` | Lists matching songs from MusicBrainz as one is typed. |
 | `web/mix.js` | Adds up a playlist played with Mix on. |
 | `web/read.js` | Reads song times off pictures of a Spotify playlist. |
 | `web/vendor/tesseract/` | [Tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0 and its English data, the text reader `read.js` uses. Apache 2.0. Loaded only when a picture is read (about 7 MB). |

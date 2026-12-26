@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://api.spotify.com https://accounts.spotify.com https://catseye.taildbb43c.ts.net/ask/playlist; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://api.spotify.com https://accounts.spotify.com https://musicbrainz.org/ws/2/recording https://catseye.taildbb43c.ts.net/ask/playlist; img-src 'self' data:; object-src 'none'; base-uri 'none'">
   <title>Playlist Builder</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
@@ -56,9 +56,9 @@
         </span>
         <span id="sum"></span>
       </div>
-      <p class="hint">Set each section by songs, by time, or both. If it can vary, fill in both boxes, like 3 to 4. Choose Radio or Playlist for at least one section. The rest follow it unless you choose something for them too.</p>
+      <p class="hint">Set each section by songs, by time, or both. If it can vary, press <b>or a range</b>, like 3 to 4 songs. Choose Radio or Playlist for at least one section. The rest follow it unless you choose something for them too.</p>
       <div id="like" hidden>
-        <p class="hint">With Radio, an AI model picks songs like the one you name, so they won’t match Spotify’s own Radio. It’s sent the songs you type here, the class type, and your section names and times, never your playlists.</p>
+        <p class="hint">With Radio or a vibe, an AI model picks the songs, so they won’t match Spotify’s own Radio. It’s sent the songs and vibes you type here, the class type, your section names and times, and which of its own suggestions you saved or swapped out before, never your playlists. The list of songs as you type comes from <a href="https://musicbrainz.org" target="_blank" rel="noopener">MusicBrainz</a>, an open song database.</p>
       </div>
       <div id="past" class="panel" hidden>
         <h3 id="past-title" tabindex="-1">Copy a past class</h3>
@@ -128,6 +128,12 @@
       <ul id="rules-always"></ul>
       <h3>Your settings, for the next build</h3>
       <ul id="rules-now"></ul>
+      <div id="rules-learned" hidden>
+        <h3>What suited each section before</h3>
+        <p class="hint">Songs the AI model suggested that you saved or swapped out. It’s told these so its next ones fit better. Kept in this browser only.</p>
+        <ul id="rules-suited"></ul>
+        <button id="learned-forget" class="quiet">Forget these</button>
+      </div>
       <div id="rules-class" hidden>
         <h3>The class below</h3>
         <ul id="rules-made"></ul>
@@ -144,7 +150,7 @@
       <form id="fresh-form">
         <label for="fresh-style">Style, if you want one</label>
         <input id="fresh-style" type="text" maxlength="300" autocomplete="off" placeholder="Like: indie pop vibes">
-        <p class="hint">Leave it blank for other songs by the artists in your playlists. A style is sent to an AI model with your section names and times. Your playlists and songs aren’t.</p>
+        <p class="hint">Leave it blank for other songs by the artists in your playlists. A style is sent to an AI model with your section names and times. So are any vibes, and which of its own suggestions you saved or swapped out before. Your playlists and their songs aren’t.</p>
         <details id="fresh-old">
           <summary id="fresh-count"></summary>
           <ul id="fresh-lists"></ul>
