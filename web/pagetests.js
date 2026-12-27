@@ -74,6 +74,17 @@ export const pageTests = {
     });
   },
 
+  async 'page: when song ideas are paused, it says trying again won’t help'() {
+    await withPage(async (page, servers) => {
+      servers.paused = true;
+      await page.press(PENCIL);
+      page.type('[aria-label="Song for Breathwork"]', 'Holocene');
+      page.find('#build').click();
+      await page.until(() => page.shows('#message'), 'no message');
+      checkMessage(page, 'Song ideas are paused for now, so trying again won’t help. To build without them, choose playlists for your sections.');
+    });
+  },
+
   async 'page: swap a song, then undo it'() {
     await withPage(async (page, servers) => {
       await buildFromPlaylist(page, servers);

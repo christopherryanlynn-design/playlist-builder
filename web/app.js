@@ -1683,6 +1683,7 @@ async function styleIdeas(style, sections, { radio, songs, apart }) {
     if (err.status) throw err; // Spotify sign-in
     throw new Error(`Couldn’t reach the server that suggests songs. Try again in a minute, or ${instead}.`);
   }
+  if (answer.data.paused) throw new Error(`Song ideas are paused for now, so trying again won’t help. To build without them, ${instead}.`);
   if (radio && answer.status === 503) throw new Error(`Couldn’t get song ideas right now. Try again in a few minutes, or ${instead}.`);
   if (!answer.ok || !answer.data.ok) throw new Error(answer.status === 403 ? `This Spotify account can’t get song ideas. To build without them, ${instead}.` : answer.data.say || `Couldn’t get song ideas. Try again, or ${instead}.`);
   return answer.data;

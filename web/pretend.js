@@ -120,6 +120,7 @@ export class Servers {
 
   feedback(sent) {
     this.asked.push(sent);
+    if (sent.ideas && this.paused) return reply({ ok: false, paused: true, say: 'Paused.' }, 503);
     if (sent.ideas) {
       return reply({
         ok: true,
