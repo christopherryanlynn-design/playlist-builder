@@ -1039,7 +1039,7 @@ function closeFix() {
   $('mix-fix-status').textContent = '';
 }
 
-/** The songs that could stand in for each song of the mixed playlist: its section's playlist if that's known, else her playlists', else others by the same artists. */
+/** The songs that could stand in for each song of the mixed playlist: its section's playlist if that's known, else her playlists', else others by the same artists. Never one she's used in the playlists ticked not to repeat. */
 async function fixPools(status) {
   const { id, tracks } = state.mix;
   const starts = new Map(marksFor(id, tracks));
@@ -1049,7 +1049,8 @@ async function fixPools(status) {
     return section;
   });
   const lists = new Map();
-  for (const s of state.sections) if (known(s.playlist)) lists.set(s, cleanOf(await tracksFor(s.playlist)));
+  const used = await usedSongs(status);
+  for (const s of state.sections) if (known(s.playlist)) lists.set(s, cleanOf(await tracksFor(s.playlist)).filter((t) => !used.has(t)));
   let shared = [...lists.values()].flat();
   if (!shared.length) {
     const old = await readOld(status);
@@ -1079,7 +1080,7 @@ async function findFix() {
     const mixed = timeMix(tracks, mixTimes().times, classMinutes() * MIN, mixEnd());
     const options = swapsToFit(tracks, mixed, poolAt);
     status(options.length ? `Class is ${offBy(mixed.offMs)}. Each of these swaps one song in Spotify and leaves the rest of the playlist as it is. Times are estimates until you read them again.${Math.abs(options[0].offMs) >= FIX_FROM_MS ? ' One swap isn’t enough, so make one and look again.' : ''}`
-      : 'No single swap gets closer. Add songs of other lengths to your playlists, or choose a different song for class to end after.');
+      : 'No single swap gets closer. Add songs of other lengths to your playlists, untick a playlist under “Don’t repeat songs from”, or choose a different song for class to end after.');
     fixing = { offMs: mixed.offMs };
     $('mix-swaps').replaceChildren(...options.map(({ index, track, offMs, totalMs }) => el('li', {},
       el('span', { className: 'song' }, nameLink(track), el('small', { textContent: `${track.artist} · ${clock(track.durationMs)}, instead of ${tracks[index].name} (${clock(tracks[index].durationMs)})` }), el('small', { textContent: `About ${clock(totalMs)}, ${offBy(offMs)}` })),
