@@ -15,7 +15,10 @@
     <button id="account" class="quiet" hidden>Sign out</button>
   </header>
 
-  <p id="message" role="status" hidden></p>
+  <div id="message" hidden>
+    <p id="message-text" role="status"></p>
+    <button id="message-close" class="icon quiet" aria-label="Close message">✕</button>
+  </div>
 
   <main id="welcome" hidden>
     <h2>Playlists that end when class ends</h2>
@@ -236,6 +239,10 @@
       <button id="chat-new" class="primary">New message</button>
       <p id="chat-list-status" class="hint" role="status"></p>
       <ul id="chat-list"></ul>
+      <details id="chat-done" hidden>
+        <summary id="chat-done-count"></summary>
+        <ul id="chat-done-list"></ul>
+      </details>
     </div>
     <div id="chat-log" role="log"></div>
     <form id="chat-form">
