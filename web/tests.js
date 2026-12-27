@@ -1,6 +1,7 @@
 import { fillPools, fitClass, inOrder, keepLocked, measure, pickOverflow, pickSubset, splitClass, swapOptions, timesFromPast } from './fit.js';
 import { artistsFrom, findNew, titleOf, Used } from './fresh.js';
 import { neighbours, parsePlayed, timeMix } from './mix.js';
+import { note, recent, stepOf } from './log.js';
 import { matchTimes } from './read.js';
 import { queryFor, songsFrom } from './songs.js';
 import { toTracks } from './spotify.js';
@@ -478,6 +479,22 @@ const tests = {
     assert(run([lock('one', t('a', 6)), lock('one', t('b', 2)), lock('fixed', t('c', 6))]) === 'a:room,b:room,c:room', 'a song of the wrong length was kept');
     assert(run([lock('two', t('a', 3)), lock('two', t('b', 3))]) === 'a,b:room', 'too many songs, or the last one was not counted');
     assert(run([lock('one', t('a', 4)), lock('two', t('b', 3))], { classMs: 10 * 60_000 }) === 'a,b:room', 'locked songs longer than class');
+  },
+  'the log names what was pressed, and keeps the newest steps that fit'() {
+    const box = document.createElement('div');
+    box.innerHTML = '<button aria-label="Lock Song A">Locked</button><button aria-label="Remove Core">✕</button><button>Build playlist</button><label><input type="checkbox" checked> Exit song</label><input aria-label="Vibe for Core" value="calm"><select aria-label="Playlist for Core"><option>Mine (3)</option></select><div role="radiogroup" aria-label="Where Core gets its songs"><label><input type="radio"> Radio</label></div>';
+    document.body.append(box); // a box off the page has no label
+    const said = [...box.querySelectorAll('button, input, select')].map(stepOf).join('|');
+    box.remove();
+    assert(said === 'Pressed Lock Song A (it said Locked)|Pressed Remove Core|Pressed Build playlist|Ticked Exit song|Set Vibe for Core to calm|Set Playlist for Core to Mine (3)|Chose Where Core gets its songs: Radio', said);
+    const before = localStorage.getItem('pb.log');
+    for (const text of ['one', 'two', 'two', 'three']) note(text);
+    const lines = recent(10_000).split('\n').slice(-3).map((l) => l.split(': ').pop()).join();
+    const short = recent(60).split('\n');
+    if (before === null) localStorage.removeItem('pb.log');
+    else localStorage.setItem('pb.log', before);
+    assert(lines === 'one,two,three', lines);
+    assert(short.length < 3 && short.at(-1).endsWith('three'), 'the newest step was dropped, or too many were kept');
   },
 };
 
