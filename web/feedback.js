@@ -209,7 +209,6 @@ function label() {
 /** The button is there whenever there's a server, and says so when nobody is signed in. */
 export function refreshFeedback() {
   $('chat-open').hidden = !endpoint || $('chat').open;
-  $('chat-open').textContent = isSignedIn() ? 'Feedback' : 'Feedback (not signed in)';
   if (localStorage.getItem(PIN) === 'open' && ROOM.matches && isSignedIn() && !$('chat').open && endpoint) {
     const at = document.activeElement;
     openChat(); // it was on show at the side last time

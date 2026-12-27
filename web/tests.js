@@ -552,7 +552,7 @@ const tests = {
       await until(() => !page.getElementById('builder').hidden, 'the page did not open');
       page.getElementById('build').click();
       await until(() => !page.getElementById('result').hidden, 'no class was built');
-      const names = () => [...page.querySelectorAll('#tracks .group')].map((g) => [...g.querySelectorAll('.song')].map((s) => s.textContent).join('|'));
+      const names = () => [...page.querySelectorAll('#tracks .group')].map((g) => [...g.querySelectorAll('.song')].map((s) => s.textContent.replace(s.querySelector('.at')?.textContent ?? '', '')).join('|')); // without when it starts, which moves
       const title = page.getElementById('result-title').textContent;
       const before = names();
       page.querySelectorAll('#tracks .group')[2].querySelector('.move:not(:disabled)').click();
@@ -562,6 +562,44 @@ const tests = {
       assert(page.getElementById('result-title').textContent === title, 'the length changed');
       page.getElementById('undo').click();
       assert(names().join() === before.join(), 'Undo did not put it back');
+    } finally {
+      frame.remove();
+    }
+  },
+
+  async 'Undo brings back the class from before a build, and a length out of reach is said first'() {
+    const frame = document.createElement('iframe');
+    frame.src = 'index.html';
+    document.body.append(frame);
+    try {
+      await new Promise((done) => { frame.onload = done; });
+      const page = frame.contentDocument;
+      const $ = (id) => page.getElementById(id);
+      const until = async (ready, what) => {
+        for (let i = 0; !ready(); i++) {
+          assert(i < 100, what);
+          await new Promise((done) => { setTimeout(done, 50); });
+        }
+      };
+      $('sample').click();
+      await until(() => !$('builder').hidden, 'the page did not open');
+      const setLength = (n) => { $('length').value = n; $('length').dispatchEvent(new Event('change')); };
+      assert(!$('length-note').textContent, 'warned about a length that works');
+      setLength(20);
+      assert($('length-note').textContent.includes('Class is 20'), 'no warning at 20 min');
+      setLength(150);
+      assert($('length-note').textContent.includes('at most'), 'no warning at 150 min');
+      setLength(50);
+      const names = () => [...page.querySelectorAll('#tracks .song a, #tracks .song')].map((s) => s.firstChild.textContent).join('|');
+      $('build').click();
+      await until(() => !$('result').hidden, 'no class was built');
+      page.querySelector('[data-lock]').click();
+      const [first, name] = [names(), $('name').value = 'Mine'];
+      $('build').click();
+      await until(() => names() !== first && !$('build').disabled, 'no second class was built');
+      assert($('undo').textContent === 'Undo build', $('undo').textContent);
+      $('undo').click();
+      assert(names() === first && $('name').value === name && page.querySelectorAll('[data-lock][aria-pressed=true]').length === 1, 'the first class came back changed');
     } finally {
       frame.remove();
     }
