@@ -1,6 +1,9 @@
 import { fillPools, fitClass, inOrder, keepLocked, measure, pickOverflow, pickSubset, splitClass, swapOptions, timesFromPast } from './fit.js';
 import { artistsFrom, findNew, titleOf, Used } from './fresh.js';
-import { neighbours, parsePlayed, timeMix } from './mix.js';
+import { neighbours, parsePlayed, swapsToFit, timeMix, usualCut } from './mix.js';
+import { pack, unpack } from './draft.js';
+import { fromFile, replaceSetup, toFile } from './move.js';
+import { lastSaid, timesAfter } from './went.js';
 import { note, recent, stepOf } from './log.js';
 import { matchTimes } from './read.js';
 import { queryFor, songsFrom } from './songs.js';
@@ -456,6 +459,109 @@ const tests = {
         list.dispatchEvent(new Event('change'));
         await until(() => $(songs).children.length === samplePlaylists[1].tracks.length, `${panel}: no songs listed`);
       }
+    } finally {
+      frame.remove();
+    }
+  },
+
+  'a swap for a mixed class is offered only if it gets nearer, best first, and counts what Mix takes'() {
+    const t = (uri, seconds) => ({ uri, durationMs: seconds * 1000 });
+    const tracks = ['a', 'b', 'c', 'after'].map((uri) => t(uri, 200));
+    const times = Object.fromEntries(['a', 'b', 'c'].map((uri) => [uri, { ms: 190_000, by: ['', ''] }]));
+    const mixed = timeMix(tracks, times, 600_000, 'c'); // 9:30 against 10:00
+    assert(mixed.cutMs === 10_000 && mixed.offMs === -30_000, `cut ${mixed.cutMs}, off ${mixed.offMs}`);
+    const pool = [t('exact', 230), t('near', 225), t('shorter', 150), t('far', 300), t('after', 230)];
+    const options = swapsToFit(tracks, mixed, () => pool);
+    assert(options.map((o) => `${o.track.uri}:${o.offMs}:${o.totalMs}`).join() === 'exact:0:600000,near:-5000:595000', JSON.stringify(options));
+    assert(options[0].index !== options[1].index, 'two swaps for one spot');
+    assert(usualCut({ x: { cutMs: 4000 }, y: {}, z: { cutMs: 9000 }, w: { cutMs: 6000 } }) === 6000 && usualCut({}) === 0, 'wrong usual cut');
+  },
+
+  'a class planned for Mix lands on time once every song loses that much'() {
+    const cutMs = 6_500;
+    const rng = seeded(9);
+    const r = fitClass(classOf([8, 32, 10], 24, rng), { fadeMs: cutMs, rng });
+    const tracks = r.plan.flat();
+    const mixed = timeMix(tracks, Object.fromEntries(tracks.map((x) => [x.uri, { ms: x.durationMs - cutMs, by: ['', ''] }])), 50 * MIN, tracks.at(-1).uri);
+    assert(r.ok && Math.abs(mixed.offMs + cutMs) <= 1000, `off ${mixed.offMs}`); // the last song's own cut is the start of the next one
+  },
+
+  'a class kept through a reload comes back the same'() {
+    const [a, b, c] = ['a', 'b', 'c'].map((uri) => ({ uri, name: uri, artists: [uri], durationMs: 200_000 }));
+    const idea = { song: 'a', artist: 'a' };
+    const work = {
+      locked: new Set(['a']), removed: new Set(['c']), swapped: new Map([['c', 'one']]), editing: null, unsaved: { playlist: { id: 'p' }, done: 0 }, name: 'Mine',
+      result: { plan: [[a, b]], ends: [{ ok: true }], totalMs: 400_000, overflow: [c], extras: [{ track: c, name: 'One' }], exit: { pool: [b, c], song: c }, extra: { songs: 1 }, added: new Set(['b']), choosing: { uri: 'a' },
+        setup: [{ id: 'one', targetMs: { min: 1, max: 2 }, pool: [a, b, c], last: b, picks: new Map([['a', { at: 0, idea }]]), order: new Map([['a', 0]]), byHand: true }] },
+    };
+    const back = unpack(JSON.parse(JSON.stringify(pack(work))));
+    const { result } = back;
+    const [s] = result.setup;
+    assert(result.plan[0][1] === s.last && result.exit.song === result.overflow[0] && result.extras[0].track === s.pool[2], 'the same song came back as two');
+    assert(back.locked.has('a') && back.removed.has('c') && back.swapped.get('c') === 'one' && back.unsaved.playlist.id === 'p' && back.name === 'Mine', 'something was lost');
+    assert(s.picks.get('a').idea.song === 'a' && s.order.get('a') === 0 && s.byHand && !result.choosing && !result.added.size && result.extra.pool === undefined, 'the setup changed');
+    assert(unpack({ version: 0 }) === null && unpack(null) === null, 'read something that is not a class');
+  },
+
+  'how class went moves a section the right way, and the newest class counts'() {
+    const span = (t) => `${t.minutes}-${t.max}`;
+    assert(span(timesAfter('long', 20 * MIN, { minutes: 19.5, max: 22 })) === '18.5-19.5', 'long, a range');
+    assert(span(timesAfter('short', 4 * MIN, {})) === '4.5-5.5' && span(timesAfter('short', 4 * MIN, { minutes: 3, max: 6 })) === '4.5-6', 'short');
+    const tiny = timesAfter('long', 40_000, {});
+    assert(tiny.minutes >= 0.5 && tiny.max > tiny.minutes, 'a very short section');
+    const went = { new: { at: 2, said: { a: 'worked', b: 'short', d: 'feel' }, lengths: { b: 5 }, used: ['d'] }, old: { at: 1, said: { a: 'long', b: 'long', c: 'feel' }, lengths: { b: 9 } } };
+    const said = lastSaid(went);
+    assert(!said.has('a') && !said.has('d') && said.get('b').said === 'short' && said.get('b').ranMs === 5 && said.get('c').id === 'old', JSON.stringify([...said]));
+  },
+
+  'a setup file carries everything but the sign-in, and a bad one changes nothing'() {
+    const storeOf = (items) => Object.defineProperties({ ...items }, Object.fromEntries(Object.entries({
+      getItem(k) { return this[k] ?? null; }, setItem(k, v) { if (v === 'too big') throw new Error('full'); this[k] = v; }, removeItem(k) { delete this[k]; },
+    }).map(([k, value]) => [k, { value }])));
+    const from = storeOf({ 'pb.class': '[{"id":"x"}]', 'pb.class:reset': '[]', 'pb.fade': 'mix', 'pb.token': 'secret', 'pb.log': '[]', 'pb.draft': '{}', other: '1' });
+    const text = toFile(from);
+    assert(!text.includes('secret') && !text.includes('pb.log') && !text.includes('pb.draft') && !text.includes('other'), text);
+    const to = storeOf({ 'pb.token': 'mine', 'pb.class': '[]', 'pb.learned': '{}', 'pb.draft:reset': '{}' });
+    replaceSetup(to, fromFile(text).setup);
+    assert(JSON.stringify(Object.entries(to).sort()) === JSON.stringify([['pb.class', '[{"id":"x"}]'], ['pb.class:reset', '[]'], ['pb.fade', 'mix'], ['pb.token', 'mine']]), JSON.stringify(to));
+    const file = (setup) => JSON.stringify({ app: 'playlist-builder', version: 1, setup });
+    for (const bad of ['', '{}', 'null', file({}), file({ 'pb.class': '{}' }), file({ 'pb.class': '[null]' }), file({ 'pb.class': '[]', 'pb.token': '{}' }), file({ 'pb.class': '[]', 'pb.mix': 'null' })]) {
+      let said = '';
+      try { fromFile(bad); } catch (err) { said = err.message; }
+      assert(said.includes('nothing was changed'), `took ${bad}`);
+    }
+    const before = JSON.stringify(to);
+    try { replaceSetup(to, { 'pb.class': '[]', 'pb.mix': 'too big' }); } catch { /* expected */ }
+    assert(JSON.stringify(Object.entries(to).sort()) === JSON.stringify(Object.entries(JSON.parse(before)).sort()), 'a setup that did not fit was half loaded');
+  },
+
+  async 'a song moves within its section and Undo puts it back'() {
+    const frame = document.createElement('iframe');
+    frame.src = 'index.html';
+    document.body.append(frame);
+    try {
+      await new Promise((done) => { frame.onload = done; });
+      const page = frame.contentDocument;
+      const until = async (ready, what) => {
+        for (let i = 0; !ready(); i++) {
+          assert(i < 100, what);
+          await new Promise((done) => { setTimeout(done, 50); });
+        }
+      };
+      page.getElementById('sample').click();
+      await until(() => !page.getElementById('builder').hidden, 'the page did not open');
+      page.getElementById('build').click();
+      await until(() => !page.getElementById('result').hidden, 'no class was built');
+      const names = () => [...page.querySelectorAll('#tracks .group')].map((g) => [...g.querySelectorAll('.song')].map((s) => s.textContent).join('|'));
+      const title = page.getElementById('result-title').textContent;
+      const before = names();
+      page.querySelectorAll('#tracks .group')[2].querySelector('.move:not(:disabled)').click();
+      const after = names();
+      const [first, second] = before[2].split('|');
+      assert(after[2].startsWith(`${second}|${first}|`) && after.every((g, i) => i === 2 || g === before[i]), 'the wrong song moved');
+      assert(page.getElementById('result-title').textContent === title, 'the length changed');
+      page.getElementById('undo').click();
+      assert(names().join() === before.join(), 'Undo did not put it back');
     } finally {
       frame.remove();
     }

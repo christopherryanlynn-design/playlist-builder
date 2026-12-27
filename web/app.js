@@ -1,5 +1,8 @@
 import { CLASS_TOLERANCE_MS, SECTION_TOLERANCE_MS, fillPools, fitClass, inOrder, keepLocked, measure, pickOverflow, shuffle, splitClass, swapOptions, timesFromPast } from './fit.js';
-import { neighbours, parsePlayed, timeMix } from './mix.js';
+import { FIRST_CUT_MS, neighbours, parsePlayed, swapsToFit, timeMix, usualCut } from './mix.js';
+import { pack, unpack } from './draft.js';
+import { fromFile, MOST_BYTES, replaceSetup, toFile } from './move.js';
+import { lastSaid, timesAfter, WENT } from './went.js';
 import { readTimes } from './read.js';
 import * as spotify from './spotify.js';
 import { samplePlaylists } from './sample.js';
@@ -50,7 +53,8 @@ const state = {
   undo: [], // the class before each swap or shuffle since it was built, newest last (see keepForUndo)
   cuts: [], // sections removed since the last build, newest last: { section, index, label }
   editing: null, // the playlist the class on show is saved in: { id, name, seen, partial }: seen is what it held, as lists of uris, and partial that it has more than the page can put back
-  marks: {}, // playlist id -> { total, starts }: where each section starts in classes saved here, as in past.classes
+  marks: {}, // playlist id -> { total, starts, name, lengths, ideas }: where each section starts in classes saved here, as in past.classes, how long each was and which suggestions it used
+  went: {}, // playlist id -> { at, said, lengths, used }: how each section went when that class was taught (see lastSaid)
   swapped: new Map(), // song swapped out of a section -> that section's id
   asked: '', // what the AI model was asked for the class on show, in full
   newSongs: false, // the class on show was built from new songs, not her playlists
@@ -185,22 +189,37 @@ function show(view) {
 
 // ---- Setup form ----
 
-const fadeSeconds = () => Number(document.querySelector('input[name=fade]:checked').value);
+const fadeChoice = () => document.querySelector('input[name=fade]:checked').value;
+/** Planning for Spotify's Mix: every song is taken to lose the same, which is near enough to plan with. The real times come later, from Time a mixed playlist. */
+const isMix = () => fadeChoice() === 'mix';
+const cutSeconds = () => Math.min(60, Math.max(0, Number($('mix-cut').value) || 0));
+/** How much sooner each song hands over than its full length. */
+const fadeSeconds = () => (isMix() ? cutSeconds() : Number(fadeChoice()));
+const fadeWords = (seconds, mixed) => (mixed ? `Spotify’s Mix, taking about ${seconds} seconds off each song` : seconds ? `${seconds} second crossfade` : 'no crossfade');
 /**
  * Mix and Automix cut a different amount from every song, and Autoplay keeps the music going
- * after the last one, so no timing survives them.
+ * after the last one, so no timing survives them, unless the class was planned for Mix.
  */
-function spotifySettings(seconds) {
+function spotifySettings(seconds, mixed) {
+  if (mixed) return 'In Spotify, turn Mix on for this playlist and turn off Autoplay, shuffle and repeat. The length is an estimate, so once the transitions sound right, check it with Time a mixed playlist.';
   return seconds
     ? `In Spotify, set crossfade to ${seconds} seconds and turn off Mix, Automix, Autoplay, shuffle and repeat, or class won't end on time.`
     : "In Spotify, turn off crossfade, Mix, Automix, Autoplay, shuffle and repeat, or class won't end on time.";
 }
 function renderFade() {
   const seconds = fadeSeconds();
-  $('fade-title').textContent = seconds ? `Crossfade: ${seconds} seconds` : 'Crossfade: off';
-  $('reminder').textContent = spotifySettings(seconds);
+  $('fade-title').textContent = `Between songs: ${fadeWords(seconds, isMix())}`;
+  $('mix-cut-row').hidden = !isMix();
+  $('fade-hint').textContent = !isMix() ? 'Off is the most exact. If you turn crossfade on, set the same length in Spotify. If you play class with Mix on, choose Spotify’s Mix.'
+    : usualCut(state.mix.saved) ? 'Learned from the playlists you’ve timed, unless you’ve typed your own. Class length is an estimate until you time it.'
+    : 'A guess until you’ve timed a mixed playlist, unless you’ve typed your own. Then it’s learned from the real times.';
+  $('reminder').textContent = spotifySettings(seconds, isMix());
   renderRules();
   renderStale();
+}
+/** What Mix takes off a song: what she typed, else what timed playlists show, else a guess. */
+function loadCut() {
+  $('mix-cut').value = readSaved('pb.mixcut') ?? Math.round((usualCut(state.mix.saved) || FIRST_CUT_MS) / 500) / 2;
 }
 const classMinutes = () => Number($('length').value);
 
@@ -495,6 +514,23 @@ function renderSections() {
       showPeak();
     };
     showSource();
+    const was = lastSaid(state.went).get(section.id);
+    const change = was && was.said !== 'feel' && was.ranMs > 0;
+    const wentRow = was && el('div', { className: 'went' },
+      el('span', { className: 'hint', textContent: `Last time you taught it: ${WENT[was.said].toLowerCase()}${change ? ` at ${clock(was.ranMs)}` : ''}.${was.said === 'feel' ? ' Try another song or vibe.' : ''}` }),
+      el('button', { type: 'button', className: 'quiet', textContent: change ? (was.said === 'long' ? 'Make it shorter' : 'Make it longer') : 'OK', ariaLabel: `${change ? (was.said === 'long' ? 'Make it shorter' : 'Make it longer') : 'Hide this note'}: ${label}`, onclick: () => {
+        if (change) {
+          Object.assign(section, timesAfter(was.said, was.ranMs, section));
+          delete section.fromPast;
+          learnTimes(); // the other sections share what's left
+        }
+        const { [was.id]: went } = state.went;
+        went.used = [...(went.used ?? []), section.id];
+        saveWent();
+        remember();
+        renderSections();
+        sectionRow(i).querySelector('input').focus();
+      } }));
     return el('li', { style: { '--c': color(i) } },
       numberTag(i),
       el('input', { type: 'text', value: section.name, maxLength: 40, ariaLabel: `Name of section ${i + 1}`, oninput: (e) => { section.name = e.target.value; remember(); } }),
@@ -504,6 +540,7 @@ function renderSections() {
       select,
       follows,
       vibeRow,
+      ...(wentRow ? [wentRow] : []),
       el('div', { className: 'limits' },
         limit('songs', 'maxSongs', songs, parseCount, 'songs', (open) => (!open && section.songs === 1 ? 'song' : 'songs')),
         limit('minutes', 'max', minutes, parseTime, 'minutes', () => 'min'),
@@ -730,8 +767,9 @@ function usePast() {
 }
 
 /** Remembers where a saved class's sections start, so it can be edited later. */
-function keepMarks(id, total, starts) {
-  state.marks[id] = { total, starts };
+function keepMarks(id, total, starts, more = state.marks[id]) {
+  delete state.marks[id]; // so the newest is last
+  state.marks[id] = { ...more, total, starts };
   if (!state.sample) localStorage.setItem(keyFor('pb.marks'), JSON.stringify(state.marks));
 }
 
@@ -761,11 +799,11 @@ async function editPast() {
     };
     // Songs to swap in: her playlists, or with none chosen, new ones by the artists in this class.
     const own = [];
-    for (const { section } of main) own.push(known(section.playlist) ? await tracksFor(section.playlist) : undefined);
+    for (const { section } of main) own.push(known(section.playlist) ? cleanOf(await tracksFor(section.playlist)) : undefined);
     if (!own.some(Boolean) && !state.sample) {
       const old = await readOld(status);
       const wanted = main.map(({ songs }) => ({ ...lengthsFor(songs), songs: songs.length, ideas: [], artists: shuffle([...new Set(songs.map((t) => t.artists[0]).filter(Boolean))]) }));
-      const found = await findNew(wanted, new Used([...old.flatMap((c) => c.tracks), ...tracks]), (text) => spotify.findSongs(text, SEARCH_MOST), { onSection: (i) => status(`Finding songs to swap into ${labelOf(main[i].section)}…`) });
+      const found = await findNew(wanted, new Used([...old.flatMap((c) => c.tracks), ...tracks]), searchNew, { onSection: (i) => status(`Finding songs to swap into ${labelOf(main[i].section)}…`) });
       found.forEach((f, i) => { own[i] = f.pool; });
     }
     if (state.sections !== sections || past.id !== id) return; // something else was opened meanwhile
@@ -780,15 +818,15 @@ async function editPast() {
     const spare = after(EXTRA);
     const { totalMs } = measure(plan, setup.map((s) => s.targetMs), fadeMs, 0);
     const lastPool = setup.at(-1).pool;
-    const exit = { on: exitSongs.length > 0, pool: known(state.exit.playlist) ? await tracksFor(state.exit.playlist) : lastPool };
-    const extra = { songs: spare.length, ...(known(state.extra.playlist) && { pool: await tracksFor(state.extra.playlist) }) };
+    const exit = { on: exitSongs.length > 0, pool: known(state.exit.playlist) ? cleanOf(await tracksFor(state.exit.playlist)) : lastPool };
+    const extra = { songs: spare.length, ...(known(state.extra.playlist) && { pool: cleanOf(await tracksFor(state.extra.playlist)) }) };
     const held = entries?.map((e) => e?.item?.uri) ?? [];
     state.editing = { id, name, seen: [held], partial: Boolean(entries) && (held.length !== tracks.length || held.length > spotify.REPLACE_MOST) };
     for (const kind of ['locked', 'removed', 'swapped']) state[kind].clear();
     Object.assign(state, { undo: [], result: null, newSongs: false, asked: '' });
     const fit = fitClass(setup.map((s, i) => ({ ...s, locked: plan[i].map((track, index) => ({ track, index })) })), { fadeMs, classMs: totalMs, exclude: new Set() });
     state.result = { overflow: exitSongs, extras: spare.map((track) => ({ track })) };
-    setResult({ ...fit, plan }, { setup, fadeMs, classMs: totalMs, exit, extra, opened: true });
+    setResult({ ...fit, plan }, { setup, fadeMs, mixed: isMix(), classMs: totalMs, exit, extra, opened: true });
     $('past').hidden = true;
     $('name').value = `${name.slice(0, 92)}, edited`;
     $('result-from').textContent = state.editing.partial ? 'This playlist also has repeats, podcasts, local files or songs Spotify no longer plays, or is over 100 songs. Updating it here would lose some, so save your changes as a new playlist.' : '';
@@ -859,6 +897,19 @@ function renderCounted() {
 /** Playlist id -> { times: { song uri: { ms, by } }, end: uri of the last song in class }. The same for every class type. */
 const saveMix = () => { if (!state.sample) localStorage.setItem('pb.mix', JSON.stringify(state.mix.saved)); };
 const mixTimes = () => (state.mix.saved[state.mix.id] ??= { times: {}, end: '' });
+/** Where a playlist's sections start, from saving it here or counting it, if it still has as many songs. */
+const marksFor = (id, tracks) => [state.marks[id], state.past.classes.get(id)].find((k) => k?.total === tracks.length)?.starts ?? [];
+/** The song before the exit song, or extra ones, where that's marked. Going by time alone would count the exit song when class runs short. */
+function lastMarked() {
+  const { id, tracks } = state.mix;
+  const after = marksFor(id, tracks).filter(([, section]) => AFTER[section]).map(([i]) => i);
+  return after.length ? tracks[Math.min(...after) - 1]?.uri ?? '' : '';
+}
+/** The last song in class: the one she chose, else where the exit song says class ends. '' goes by time. */
+const mixEnd = () => {
+  const { end } = mixTimes();
+  return state.mix.tracks.some((t) => t.uri === end) ? end : lastMarked();
+};
 
 function openMix() {
   const { mix } = state;
@@ -876,6 +927,7 @@ async function chooseMix(id) {
   stopWatching();
   mix.id = id;
   mix.tracks = [];
+  $('mix-undo').hidden = true;
   renderMix();
   if (!id) return;
   $('mix-status').textContent = 'Loading songs…';
@@ -895,6 +947,7 @@ function renderMix() {
   const { mix } = state;
   const { tracks } = mix;
   $('mix-status').textContent = '';
+  closeFix();
   $('mix-body').hidden = !tracks.length;
   $('mix-read').hidden = !tracks.length || state.sample;
   $('mix-reload').hidden = !mix.id || state.sample;
@@ -936,8 +989,14 @@ function renderMix() {
 function showMix() {
   const { tracks } = state.mix;
   if (!tracks.length) return;
-  const { times, end } = mixTimes();
-  const mixed = timeMix(tracks, times, classMinutes() * MIN, end);
+  const { times } = mixTimes();
+  const mixed = timeMix(tracks, times, classMinutes() * MIN, mixEnd());
+  if (mixed.guessed && mixTimes().cutMs !== mixed.cutMs) {
+    mixTimes().cutMs = mixed.cutMs;
+    saveMix();
+    loadCut();
+    renderFade();
+  }
   let unread = 0;
   [...$('mix-songs').children].forEach((row, i) => {
     const { startMs, playedMs, timed, moved, long } = mixed.rows[i];
@@ -953,7 +1012,8 @@ function showMix() {
       : long ? 'Longer than the whole song. Is that right?' : '';
     row.classList.toggle('after', i > mixed.end);
   });
-  $('mix-end').options[0].textContent = `the song nearest ${classMinutes()} min (${tracks[mixed.end].name})`;
+  $('mix-end').options[0].textContent = lastMarked() ? `the song before the exit song (${tracks.find((t) => t.uri === lastMarked()).name})`
+    : `the song nearest ${classMinutes()} min (${tracks[timeMix(tracks, times, classMinutes() * MIN).end].name})`;
   $('mix-total').textContent = `${mixed.guessed && mixed.untimed ? 'About ' : ''}${clock(mixed.totalMs)}, ${offBy(mixed.offMs)}`;
   const songs = (n) => `${n} song${n === 1 ? '' : 's'}`;
   $('mix-note').textContent = [
@@ -961,6 +1021,96 @@ function showMix() {
     mixed.untimed ? `${mixed.untimed} ${mixed.guessed ? 'estimated from the times so far' : 'still at full length'}` : 'all timed',
     mixed.moved + mixed.long + unread && `${mixed.moved + mixed.long + unread} to check`,
   ].filter(Boolean).join(', ');
+  // Swapping needs to know what Mix takes, so not before a few times are in.
+  $('mix-fix').hidden = state.sample || !(mixed.guessed || !mixed.untimed) || Boolean(unread) || Math.abs(mixed.offMs) < FIX_FROM_MS;
+  $('mix-plan').hidden = !mixed.guessed || isMix();
+  $('mix-plan').textContent = `Plan classes for Mix (${Math.round(mixed.cutMs / 1000)} seconds off each song)`;
+  if (fixing && fixing.offMs !== mixed.offMs) closeFix(); // a time changed, so the swaps on offer are out of date
+}
+
+const FIX_FROM_MS = 5000; // a mixed class this near is as good as on time, since Spotify shows whole seconds
+let fixing = null; // { offMs }: the miss the swaps on show are for
+function closeFix() {
+  fixing = null;
+  $('mix-swaps').replaceChildren();
+  $('mix-fix-status').textContent = '';
+}
+
+/** The songs that could stand in for each song of the mixed playlist: its section's playlist if that's known, else her playlists', else others by the same artists. */
+async function fixPools(status) {
+  const { id, tracks } = state.mix;
+  const starts = new Map(marksFor(id, tracks));
+  let section;
+  const sectionAt = tracks.map((_, i) => {
+    section = starts.has(i) ? state.sections.find((s) => s.id === starts.get(i)) : section;
+    return section;
+  });
+  const lists = new Map();
+  for (const s of state.sections) if (known(s.playlist)) lists.set(s, cleanOf(await tracksFor(s.playlist)));
+  let shared = [...lists.values()].flat();
+  if (!shared.length) {
+    const old = await readOld(status);
+    status('Finding songs by the same artists…');
+    const artists = shuffle([...new Set(tracks.map((t) => t.artists[0]).filter(Boolean))]);
+    const [found] = await findNew([{ min: 0, max: classMinutes() * MIN, songs: 0, ideas: [], artists }], new Used([...old.flatMap((c) => c.tracks), ...tracks]), searchNew);
+    shared = found.pool;
+  }
+  return (i) => {
+    const s = sectionAt[i];
+    const pool = lists.get(s) ?? shared;
+    // The only song in a timed section has to be the right length by itself.
+    if (!s || !isTimed(s) || sectionAt.filter((x) => x === s).length > 1) return pool;
+    return pool.filter((t) => t.durationMs >= (s.minutes ?? 0) * MIN && t.durationMs <= (isRange(s) ? longestTime(s) : s.minutes + 0.5) * MIN);
+  };
+}
+
+async function findFix() {
+  const { mix } = state;
+  const { id, tracks } = mix;
+  const status = (text) => { $('mix-fix-status').textContent = text; };
+  closeFix();
+  status('Looking for songs…');
+  try {
+    const poolAt = await fixPools(status);
+    if (state.mix !== mix || mix.id !== id || mix.tracks !== tracks) return;
+    const mixed = timeMix(tracks, mixTimes().times, classMinutes() * MIN, mixEnd());
+    const options = swapsToFit(tracks, mixed, poolAt);
+    status(options.length ? `Class is ${offBy(mixed.offMs)}. Each of these swaps one song in Spotify and leaves the rest of the playlist as it is. Times are estimates until you read them again.${Math.abs(options[0].offMs) >= FIX_FROM_MS ? ' One swap isn’t enough, so make one and look again.' : ''}`
+      : 'No single swap gets closer. Add songs of other lengths to your playlists, or choose a different song for class to end after.');
+    fixing = { offMs: mixed.offMs };
+    $('mix-swaps').replaceChildren(...options.map(({ index, track, offMs, totalMs }) => el('li', {},
+      el('span', { className: 'song' }, nameLink(track), el('small', { textContent: `${track.artist} · ${clock(track.durationMs)}, instead of ${tracks[index].name} (${clock(tracks[index].durationMs)})` }), el('small', { textContent: `About ${clock(totalMs)}, ${offBy(offMs)}` })),
+      el('button', { textContent: 'Swap', ariaLabel: `Swap ${tracks[index].name} for ${track.name} in Spotify`, onclick: (e) => busy(e.currentTarget, 'Swapping…', () => useFix(tracks[index], track, tracks[mixed.end])) }))));
+  } catch (err) {
+    status('');
+    throw err;
+  }
+}
+
+/** Swaps one song in the mixed playlist itself. `undoing` is { time }, what the song coming back had, if it had one. */
+async function useFix(old, track, last, undoing) {
+  const { mix } = state;
+  const { id } = mix;
+  if (watching) stopWatching();
+  try {
+    await spotify.swapTrack(id, old.uri, track.uri, mix.tracks.map((t) => t.uri));
+  } finally {
+    state.tracks.delete(id);
+  }
+  const saved = mixTimes();
+  const was = saved.times[old.uri];
+  delete saved.times[old.uri];
+  if (undoing?.time) saved.times[track.uri] = undoing.time;
+  // Class still ends in the same place, whichever song is there now.
+  saved.end = last.uri === old.uri ? track.uri : last.uri;
+  mix.tracks = mix.tracks.map((t) => (t === old ? track : t));
+  saveMix();
+  renderMix();
+  $('mix-status').textContent = undoing ? `${track.name} is back.` : `Swapped ${old.name} for ${track.name} in Spotify. Listen to the changes into and out of it, then read the times again.`;
+  $('mix-undo').hidden = Boolean(undoing);
+  $('mix-undo').textContent = `Undo: bring back ${old.name}`;
+  $('mix-undo').onclick = () => busy($('mix-undo'), 'Undoing…', () => useFix(track, old, last.uri === old.uri ? track : last, { time: was }));
+  $('mix-status').scrollIntoView({ block: 'nearest' });
 }
 
 const canWatch = Boolean(navigator.mediaDevices?.getDisplayMedia);
@@ -1101,6 +1251,8 @@ function clearMix() {
   if (!confirm(`Clear the times you typed for ${name}? This can’t be undone.`)) return;
   delete state.mix.saved[state.mix.id];
   saveMix();
+  loadCut();
+  renderFade();
   renderMix();
 }
 
@@ -1111,6 +1263,10 @@ async function tracksFor(id) {
   if (!state.tracks.has(id)) state.tracks.set(id, await spotify.playlistTracks(id));
   return state.tracks.get(id);
 }
+
+/** Leaves out songs marked explicit, if she's asked for that. One she chose herself, `keep`, stays. */
+const cleanOf = (tracks, ...keep) => ($('clean').checked ? tracks.filter((t) => !t.explicit || keep.includes(t.uri)) : tracks);
+const searchNew = async (text) => cleanOf(await spotify.findSongs(text, SEARCH_MOST));
 
 /** Stops a build while a section on Playlist has none picked. */
 function needPlaylists() {
@@ -1123,7 +1279,7 @@ function needPlaylists() {
 /** Everything on the page that a build depends on. A class of `allNew` songs doesn't use the playlists or songs chosen. */
 function setupKey(allNew) {
   const { sections, exit, extra } = state;
-  return JSON.stringify([classMinutes(), fadeSeconds(), extra.on && extra.songs,
+  return JSON.stringify([classMinutes(), fadeSeconds(), ...(isMix() ? ['mix'] : []), ...($('clean').checked ? ['clean'] : []), extra.on && extra.songs,
     sections.map((s) => [labelOf(s), s.minutes, s.max === s.minutes ? null : s.max, s.songs, s.maxSongs === s.songs ? null : s.maxSongs, vibeOf(s), ...(allNew ? [] : [s.playlist, s.like?.trim(), s.last])]),
     ...(allNew ? [] : [exit.playlist, exit.song, extra.on && extra.playlist])]);
 }
@@ -1174,7 +1330,7 @@ async function build(found = new Map(), { asked = '', picks = new Map(), allNew 
   const ms = (minutes) => Math.round(minutes * MIN);
   const classMs = ms(classMinutes());
   const own = [];
-  for (const s of sections) own.push(found.get(s) ?? (known(s.playlist) ? await tracksFor(s.playlist) : undefined));
+  for (const s of sections) own.push(found.get(s) ?? (known(s.playlist) ? cleanOf(await tracksFor(s.playlist), s.last) : undefined));
   // A section left to the others gets songs found for it, and any from their playlists too.
   const listed = allNew ? [] : own.filter((_, i) => known(sections[i].playlist)).flat();
   for (const [i, s] of sections.entries()) if (found.has(s) && !hasLike(s) && !vibeOf(s)) own[i] = [...new Map([...own[i], ...listed].map((t) => [t.uri, t])).values()];
@@ -1189,10 +1345,10 @@ async function build(found = new Map(), { asked = '', picks = new Map(), allNew 
     setup.push({ id: s.id, name: labelOf(s), targetMs, pool, picks: mine, order: vibeOf(s) ? new Map([...mine].map(([uri, { at }]) => [uri, at])) : undefined, last: !allNew && known(s.playlist) && mostSongs(s) > 1 ? pool.find((t) => t.uri === s.last) : undefined });
   }
   const ownExit = !allNew && $('overflow').checked && known(state.exit.playlist);
-  const exit = { pool: ownExit ? await tracksFor(state.exit.playlist) : setup.at(-1).pool };
+  const exit = { pool: ownExit ? cleanOf(await tracksFor(state.exit.playlist), state.exit.song) : setup.at(-1).pool };
   exit.song = ownExit ? exit.pool.find((t) => t.uri === state.exit.song) : undefined;
   const extra = { songs: state.extra.on ? state.extra.songs : 0 };
-  if (!allNew && extra.songs && known(state.extra.playlist)) extra.pool = await tracksFor(state.extra.playlist);
+  if (!allNew && extra.songs && known(state.extra.playlist)) extra.pool = cleanOf(await tracksFor(state.extra.playlist));
   if (state.sections !== sections) return; // another class type was opened meanwhile
   const pinned = [...setup.map((s) => s.last), exit.song].filter(Boolean);
   const twice = pinned.find((t, i) => pinned.findIndex((o) => o.uri === t.uri) < i);
@@ -1220,7 +1376,8 @@ async function build(found = new Map(), { asked = '', picks = new Map(), allNew 
     if (pick.at !== undefined) s.order?.set(track.uri, pick.at);
   }
   const first = setup.map((s) => ({ ...s, locked: [...locks.kept.filter((l) => l.id === s.id), ...(s.last ? [{ index: Infinity, track: s.last }] : [])] }));
-  setResult(fitClass(first, { fadeMs, classMs, exclude: new Set(exit.song && [exit.song.uri]) }), { setup, fadeMs, classMs, exit, extra, made, allNew });
+  setResult(fitClass(first, { fadeMs, classMs, exclude: new Set(exit.song && [exit.song.uri]) }), { setup, fadeMs, mixed: isMix(), classMs, exit, extra, made, allNew });
+  if ($('clean').checked && !state.sample && state.result.plan.flat().some((t) => t.explicit === undefined)) say('Spotify didn’t say whether some of these songs are explicit, so check them yourself.', true);
   $('name').value = `${state.sample ? '' : `${typeName()} `}${classMinutes()} min class, ${today()}`;
   $('result-from').textContent = '';
   $('result-said').textContent = said;
@@ -1312,7 +1469,7 @@ async function buildFresh(radio) {
     });
     const used = new Used([...classes.flatMap((c) => c.tracks), ...lockedNow().map((l) => l.track)]);
     const names = finding.map(labelOf);
-    const found = await findNew(wanted, used, (text) => spotify.findSongs(text, SEARCH_MOST), { onSection: (i) => status(`Finding songs for ${names[i]}…`) });
+    const found = await findNew(wanted, used, searchNew, { onSection: (i) => status(`Finding songs for ${names[i]}…`) });
     if (state.sections !== sections) return; // another class type was opened meanwhile
     if (!found.some((f) => f.pool.length)) throw new Error(radio ? 'No new songs found. Try another song.' : 'No new songs found. Try another style, or tick a playlist with more artists.');
     status(''); // before the result is scrolled to, or losing this line would shift it
@@ -1352,9 +1509,9 @@ async function styleIdeas(style, sections, { radio, songs, apart }) {
 /** Songs that can't be used in class: the ones swapped out, and the exit song. */
 const excluded = () => new Set([...state.removed, ...(state.result.exit.song ? [state.result.exit.song.uri] : [])]);
 
-function setResult(fit, { setup, fadeMs, classMs, exit, extra, made, allNew, opened } = state.result) {
+function setResult(fit, { setup, fadeMs, mixed, classMs, exit, extra, made, allNew, opened } = state.result) {
   const { overflow = [], extras = [] } = state.result ?? {};
-  state.result = { ...fit, setup, fadeMs, classMs, exit, extra, made, allNew, opened, added: new Set(), choosing: null };
+  state.result = { ...fit, setup, fadeMs, mixed, classMs, exit, extra, made, allNew, opened, added: new Set(), choosing: null };
   state.result.overflow = overflowFor(overflow);
   state.result.extras = extrasFor(extras);
   state.unsaved = null;
@@ -1460,6 +1617,7 @@ function fitAround(keep, options, plan = state.result.plan) {
   const { setup, fadeMs, classMs } = state.result;
   return fitClass(setup.map((s, i) => ({
     ...s,
+    order: s.byHand ? undefined : s.order,
     locked: plan[i].map((track, index) => ({ track, index: s.last?.uri === track.uri ? Infinity : index })).filter((l) => keep(l.track, i)),
   })), { fadeMs, classMs, exclude: excluded(), ...options });
 }
@@ -1518,7 +1676,8 @@ function swap(sectionIndex, trackIndex, choice) {
       fit = fitAround((t, i) => i !== sectionIndex || stays(t), { budgetMs: 300 }, placed);
       if (!fit.ok) fit = fitAround(stays, {}, placed);
     }
-    const { order, name } = setup[sectionIndex];
+    const { order: suggested, byHand, name } = setup[sectionIndex];
+    const order = byHand ? undefined : suggested; // she's put these in her own order
     const now = fit.plan[sectionIndex];
     // Same songs, so the same timing, in the order that suits the section's vibe.
     const sorted = order ? inOrder(now, order, now.filter(isLocked)) : now;
@@ -1538,6 +1697,11 @@ function swap(sectionIndex, trackIndex, choice) {
   }
 }
 
+function learnIdea(id, kind, { song, artist }) {
+  const mine = (state.learned[id] ??= { suited: [], swapped: [] });
+  for (const k of ['suited', 'swapped']) mine[k] = mine[k].filter((x) => x.song !== song || x.artist !== artist);
+  mine[kind] = [{ song, artist }, ...mine[kind]].slice(0, LEARN_MOST);
+}
 /**
  * Remembers which of the AI model's suggestions she saved in each section and which she swapped out, for the next time it's asked.
  * Only the model's own words are kept, never a song read from Spotify, which can't be put into an AI model.
@@ -1546,15 +1710,32 @@ function learn({ plan, setup }) {
   const ideas = new Map(setup.flatMap((s) => [...s.picks].map(([uri, { idea }]) => [uri, idea])));
   const note = (id, kind, uri) => {
     const idea = ideas.get(uri);
-    if (!idea) return;
-    const mine = (state.learned[id] ??= { suited: [], swapped: [] });
-    const same = (x) => x.song === idea.song && x.artist === idea.artist;
-    for (const k of ['suited', 'swapped']) mine[k] = mine[k].filter((x) => !same(x));
-    mine[kind] = [{ song: idea.song, artist: idea.artist }, ...mine[kind]].slice(0, LEARN_MOST);
+    if (idea) learnIdea(id, kind, idea);
   };
   for (const [uri, id] of state.swapped) note(id, 'swapped', uri);
   plan.forEach((tracks, i) => tracks.forEach((t) => note(setup[i].id, 'suited', t.uri)));
   localStorage.setItem(keyFor('pb.learned'), JSON.stringify(state.learned));
+}
+
+/** Moves a song one place within its section. The same songs, so class is exactly as long. */
+function move(sectionIndex, trackIndex, by) {
+  const { result } = state;
+  const s = result.setup[sectionIndex];
+  const tracks = [...result.plan[sectionIndex]];
+  const [track] = tracks.splice(trackIndex, 1);
+  keepForUndo('move', `Undid the move. ${track.name} is back where it was.`);
+  tracks.splice(trackIndex + by, 0, track);
+  s.byHand = true;
+  if (s.last && s.last !== tracks.at(-1)) s.last = undefined; // no longer the one it ends on; it keeps its lock
+  result.plan = result.plan.with(sectionIndex, tracks);
+  result.choosing = null;
+  result.added = new Set();
+  state.unsaved = null;
+  $('saved').textContent = '';
+  renderResult();
+  $('result-said').textContent = `${track.name} is now song ${trackIndex + by + 1} of ${tracks.length} in ${s.name}.`;
+  const buttons = [...document.querySelectorAll(`[data-move="${CSS.escape(track.uri)}"]`)];
+  (buttons.find((b) => Number(b.dataset.by) === by && !b.disabled) ?? buttons.find((b) => !b.disabled))?.focus();
 }
 
 const nameLink = (track) => (track.url?.startsWith('https://open.spotify.com/')
@@ -1643,7 +1824,7 @@ function missAdvice() {
 function renderResult() {
   const { plan, setup, fadeMs, ends, ok, totalMs, offMs, overflow, extra, extras } = state.result;
   const { opened } = state.result;
-  $('result-title').textContent = `${clock(totalMs)}, ${opened && Math.abs(offMs) <= CLASS_TOLERANCE_MS ? 'as long as it was' : offBy(offMs)}`;
+  $('result-title').textContent = `${state.result.mixed ? 'About ' : ''}${clock(totalMs)}, ${opened && Math.abs(offMs) <= CLASS_TOLERANCE_MS ? 'as long as it was' : offBy(offMs)}`;
   note(`Class on show: ${$('result-title').textContent}, ${showSongs(plan.flat().length)}`);
   $('result-title').classList.toggle('off', Math.abs(offMs) > CLASS_TOLERANCE_MS);
   $('result-note').textContent = ok ? (opened ? 'Swaps keep class, and each section, about as long as they were.' : 'Section changes fall on the song change closest to your plan.') : `This is the closest fit. ${missAdvice()}`;
@@ -1667,7 +1848,9 @@ function renderResult() {
       lock.setAttribute('aria-pressed', locked);
       const choosing = state.result.choosing?.uri === track.uri;
       const change = el('button', { textContent: 'Swap', ariaLabel: `Swap ${track.name}`, ariaExpanded: String(choosing), dataset: { swap: track.uri }, onclick: () => (choosing ? closeSwap(track.uri) : openSwap(i, j)) });
-      return [songRow(track, start, lock, change), ...(choosing ? [optionsRow(track, i, j)] : [])];
+      const moves = tracks.length < 2 ? [] : [[-1, '↑', 'earlier'], [1, '↓', 'later']].map(([by, arrow, where]) => el('button', {
+        className: 'move', textContent: arrow, title: `Move ${where}`, ariaLabel: `Move ${track.name} ${where}`, disabled: !tracks[j + by], dataset: { move: track.uri, by }, onclick: () => move(i, j, by) }));
+      return [songRow(track, start, el('span', { className: 'actions' }, ...moves, lock, change)), ...(choosing ? [optionsRow(track, i, j)] : [])];
     });
     if (tracks.length) bars.push(el('div', { style: { '--c': color(i), 'flex-grow': add(tracks.map((t) => t.durationMs)) } }, el('div', {}, ...songBars), numberTag(i)));
     return el('div', { className: 'group', style: { '--c': color(i) } },
@@ -1686,14 +1869,15 @@ function renderResult() {
   $('undo').textContent = `Undo ${state.undo.at(-1)?.what}`;
   renderRules();
   renderStale();
+  keepDraft();
 }
 
 /** Updates the playlist the class came from, or makes a new one. */
 async function save(asNew) {
   const { result } = state;
-  const { plan, setup, fadeMs, totalMs, overflow, extras } = result;
+  const { plan, setup, fadeMs, mixed, totalMs, ends, overflow, extras } = result;
   const updating = !asNew && state.editing;
-  const fade = fadeMs ? `${fadeMs / 1000} second crossfade` : 'no crossfade';
+  const fade = fadeWords(fadeMs / 1000, mixed);
   const uris = [...plan.flat(), ...overflow, ...extras.map((e) => e.track)].map((t) => t.uri);
   const after = [overflow.length && 'the exit song', extras.length && `${extras.length} extra ${extras.length === 1 ? 'song' : 'songs'}`].filter(Boolean).join(' and ');
   if (updating) await update(updating, uris);
@@ -1702,6 +1886,7 @@ async function save(asNew) {
     playlist: await spotify.createPlaylist($('name').value.trim(), `${clock(totalMs)}: ${setup.map((s) => s.name).join(', ')}${after && `, then ${after}`}. Timed for ${fade}.`),
     done: 0,
   };
+  saveDraft(); // a playlist now exists, so a reload has to know to finish it
   const pending = updating ? { playlist: { id: updating.id, name: updating.name }, done: uris.length } : state.unsaved;
   while (pending.done < uris.length) {
     await spotify.addTracks(pending.playlist.id, uris.slice(pending.done, pending.done + 100));
@@ -1718,8 +1903,13 @@ async function save(asNew) {
     from += songs.length;
     return songs.length ? [[from - songs.length, key]] : [];
   });
-  keepMarks(id, uris.length, starts);
+  keepMarks(id, uris.length, starts, {
+    name,
+    lengths: Object.fromEntries(setup.map((s, i) => [s.id, ends[i].lengthMs])),
+    ideas: Object.fromEntries(setup.map((s, i) => [s.id, plan[i].map((t) => setup.map((x) => x.picks.get(t.uri)?.idea).find(Boolean)).filter(Boolean)])),
+  });
   learn(result);
+  keepDraft();
   const listed = state.playlists.find((p) => p.id === id);
   if (listed) listed.count = uris.length;
   // The next class of new songs can skip this one's, and it isn't mistaken for a Radio copy.
@@ -1729,7 +1919,7 @@ async function save(asNew) {
   const link = updating ? `https://open.spotify.com/playlist/${encodeURIComponent(id)}` : pending.playlist.external_urls?.spotify;
   $('saved').replaceChildren(updating ? 'Updated. ' : 'Saved. ',
     link?.startsWith('https://open.spotify.com/') ? el('a', { href: link, target: '_blank', rel: 'noopener', textContent: `Open ${pending.playlist.name}` }) : pending.playlist.name,
-    `. ${spotifySettings(fadeMs / 1000)}`);
+    `. ${spotifySettings(fadeMs / 1000, mixed)}`);
 }
 
 /** Replaces what a playlist holds, unless it changed in Spotify since the page last saw it. */
@@ -1754,7 +1944,7 @@ function renderRules() {
 
   fill('rules-always', [
     `Class ends within ${seconds(CLASS_TOLERANCE_MS)} of its length. This comes first.`,
-    'Songs play whole. They’re never cut, sped up or mixed.',
+    'Songs play whole. This page never cuts, speeds up or mixes them. If you choose Spotify’s Mix, Spotify does that, and the length here is an estimate.',
     `A section set to one time ends within ${seconds(SECTION_TOLERANCE_MS)} of plan. A range of time or songs is kept to exactly.`,
     'No song is used twice, including in the exit and extra songs. Another version of it counts as a different song, except in a class of new songs.',
     'Any song that fits can be picked, in any order. Spotify doesn’t tell the page a song’s speed (BPM), energy or lyrics, so those come from the playlists you choose, or the songs, vibe or style you ask for. In a section with a vibe, the AI model’s suggestions play in the order it gave them.',
@@ -1776,6 +1966,7 @@ function renderRules() {
       const last = known(s.playlist) && mostSongs(s) > 1 && (state.tracks.get(s.playlist) ?? []).find((t) => t.uri === s.last);
       return `${labelOf(s)}: ${sectionTime(s) || 'no time or songs set'}${s.fromPast ? ' (time learned from past classes)' : ''}${sourceOf(s)}${!sample && vibeOf(s) ? `, vibe “${vibeOf(s)}”` : ''}${last ? `, ending on ${last.name}` : ''}.`;
     }),
+    $('clean').checked && 'Songs Spotify marks explicit are skipped, except one you chose or locked yourself.',
     $('overflow').checked ? `Exit song: from ${known(exit.playlist) ? nameOf(exit.playlist) : 'the last section’s songs'}, long enough for ${OVERFLOW_MS / MIN} more minutes if it can be.` : 'No exit song.',
     extra.on ? `Extra songs: ${extra.songs || 'no number set'}, from ${known(extra.playlist) ? nameOf(extra.playlist) : 'your sections’ songs'}.` : 'No extra songs.',
     past.classes.size && `${past.classes.size} past ${past.classes.size === 1 ? 'class has' : 'classes have'} been counted. They set the number of songs in each section, and any times you haven’t typed.`,
@@ -1796,7 +1987,7 @@ function renderRules() {
   const names = (uris) => [...uris].map((uri) => songs.get(uri)).filter(Boolean).join(', ');
   fill('rules-made', [
     state.newSongs ? $('result-from').textContent || 'Built from new songs.' : 'Built from your playlists.',
-    `Timed for ${result.fadeMs ? `${result.fadeMs / 1000} second crossfade` : 'no crossfade'}.`,
+    `Timed for ${fadeWords(result.fadeMs / 1000, result.mixed)}.`,
     state.locked.size ? `Locked, so they stay: ${names(state.locked)}.` : 'No songs locked.',
     state.removed.size ? `Swapped out, so they won’t come back until you build again: ${names(state.removed)}.` : 'No songs swapped out.',
   ]);
@@ -1847,7 +2038,7 @@ function describeDetails() {
   const page = lines.join('\n').slice(0, DETAILS_MOST - 2000); // the steps always get some room
   return `${page}\n\nLATEST STEPS\n${recent(DETAILS_MOST - page.length - 20)}`;
 }
-const spotifyFade = () => (fadeSeconds() ? `${fadeSeconds()} second crossfade` : 'no crossfade');
+const spotifyFade = () => fadeWords(fadeSeconds(), isMix());
 
 // ---- Wiring ----
 
@@ -1858,6 +2049,9 @@ async function openBuilder(sample) {
   stopWatching();
   state.mix = { id: '', tracks: [], saved: (!sample && readSaved('pb.mix')) || {} };
   state.radios = (!sample && readSaved('pb.radios')) || {};
+  loadCut();
+  renderFade();
+  $('carry').hidden = $('went-open').hidden = sample;
   loadTypes();
   $('types').hidden = sample;
   openSetup();
@@ -1877,6 +2071,7 @@ function openSetup() {
   state.result = null;
   state.editing = null;
   state.marks = (!sample && readSaved(keyFor('pb.marks'))) || {};
+  state.went = (!sample && readSaved(keyFor('pb.went'))) || {};
   state.undo = [];
   state.cuts = [];
   state.past = { id: '', starts: new Map(), classes: sample ? new Map() : loadPast(state.sections) };
@@ -1891,6 +2086,7 @@ function openSetup() {
   $('length').value = (!sample && Number(readSetup('pb.length'))) || 50;
   $('past').hidden = true;
   $('mix').hidden = true;
+  $('went').hidden = true;
   $('result').hidden = true;
   state.asked = '';
   closeRadio();
@@ -1900,7 +2096,121 @@ function openSetup() {
   $('fresh-open').hidden = sample;
   renderFresh();
   renderSections();
+  if (!sample && restoreDraft()) return say('Here’s the class you were working on. It’s below your setup.');
   say(isNew ? `${typeName()} starts as a copy of Signature. Change anything below, and it’s kept just for ${typeName()}.` : '');
+}
+
+// ---- The class being worked on, kept through a reload ----
+
+let draftTimer = 0;
+/** Soon, not now: a press can change the songs, the name and the notes one after another. */
+function keepDraft() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveDraft, 300);
+}
+function saveDraft() {
+  clearTimeout(draftTimer);
+  if (state.sample || !state.result) return;
+  const { result, locked, removed, swapped, editing, unsaved, newSongs, asked } = state;
+  try {
+    localStorage.setItem(keyFor('pb.draft'), JSON.stringify(pack({ result, locked, removed, swapped, editing, unsaved, newSongs, asked, name: $('name').value, from: $('result-from').textContent })));
+  } catch {
+    localStorage.removeItem(keyFor('pb.draft')); // no room: better none than an old one
+  }
+}
+/** Whether there was one to show. */
+function restoreDraft() {
+  const saved = readSaved(keyFor('pb.draft'));
+  if (!saved) return false;
+  try {
+    const { name, from, ...work } = unpack(saved);
+    Object.assign(state, work);
+    $('name').value = name;
+    $('result-from').textContent = from;
+    $('result-said').textContent = '';
+    $('saved').textContent = '';
+    renderResult();
+    $('result').hidden = false;
+    return true;
+  } catch {
+    localStorage.removeItem(keyFor('pb.draft'));
+    state.result = state.editing = state.unsaved = null;
+    for (const kind of ['locked', 'removed', 'swapped']) state[kind].clear();
+    return false;
+  }
+}
+
+// ---- How class went ----
+
+const saveWent = () => localStorage.setItem(keyFor('pb.went'), JSON.stringify(state.went));
+
+function openWent() {
+  const saved = Object.keys(state.marks).filter((id) => state.marks[id].lengths).reverse();
+  $('went-list').replaceChildren(el('option', { value: '', textContent: saved.length ? 'Choose a class' : 'No classes saved from here yet' }),
+    ...saved.map((id) => el('option', { value: id, textContent: state.playlists.find((p) => p.id === id)?.name ?? state.marks[id].name })));
+  $('went-status').textContent = '';
+  $('went').hidden = false;
+  chooseWent(saved[0] ?? '');
+  $('went').scrollIntoView({ block: 'start' });
+  $('went-title').focus({ preventScroll: true });
+}
+function chooseWent(id) {
+  $('went-list').value = id;
+  $('went-form').hidden = !id;
+  if (!id) return;
+  const { lengths } = state.marks[id];
+  const said = state.went[id]?.said ?? {};
+  $('went-sections').replaceChildren(...state.sections.filter((s) => lengths[s.id]).map((s) => el('fieldset', {},
+    el('legend', { textContent: `${labelOf(s)} (${clock(lengths[s.id])})` }),
+    el('div', {}, ...Object.entries(WENT).map(([kind, text]) => el('label', { className: 'choice' },
+      el('input', { type: 'radio', name: `went-${s.id}`, value: kind, checked: said[s.id] === kind }), text))))));
+}
+function keepWent() {
+  const id = $('went-list').value;
+  const said = Object.fromEntries(state.sections.flatMap((s) => {
+    const chosen = document.querySelector(`input[name="went-${CSS.escape(s.id)}"]:checked`);
+    return chosen ? [[s.id, chosen.value]] : [];
+  }));
+  if (!Object.keys(said).length) {
+    $('went-status').textContent = 'Choose how at least one section went.';
+    return;
+  }
+  const { lengths, ideas } = state.marks[id];
+  state.went[id] = { at: Date.now(), said, lengths };
+  // Length says nothing about the songs, so only these two count for or against the AI model's suggestions.
+  for (const [section, what] of Object.entries(said)) {
+    if (what === 'worked' || what === 'feel') for (const idea of ideas?.[section] ?? []) learnIdea(section, what === 'worked' ? 'suited' : 'swapped', idea);
+  }
+  localStorage.setItem(keyFor('pb.learned'), JSON.stringify(state.learned));
+  saveWent();
+  renderSections();
+  renderRules();
+  $('went-status').textContent = 'Saved. Anything to change shows beside its section in your setup.';
+}
+
+// ---- Carrying the setup to another device ----
+
+function saveFile() {
+  const url = URL.createObjectURL(new Blob([toFile(localStorage)], { type: 'application/json' }));
+  const now = new Date();
+  const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  el('a', { href: url, download: `playlist-builder-setup-${day}.json` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  $('carry-status').textContent = 'Saved to your downloads. Send that file to the other device, open this page there and press Load setup from a file.';
+}
+async function loadFile(file) {
+  if (!file) return;
+  if (file.size > MOST_BYTES) throw new Error('That file is too big to be a setup file, so nothing was changed.');
+  const { at, setup } = fromFile(await file.text());
+  const when = Number.isNaN(at.getTime()) ? '' : ` from ${at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
+  if (!confirm(`Replace every class type and setup in this browser with the file’s${when}? Any class you haven’t saved to Spotify goes too. This can’t be undone.`)) return;
+  clearTimeout(draftTimer);
+  state.result = null; // or the class on show would be kept in the new setup
+  $('result').hidden = true;
+  replaceSetup(localStorage, setup);
+  loadSettings();
+  await openBuilder(false);
+  $('carry-status').textContent = 'Loaded. This browser now has that setup.';
 }
 
 function renderTypes() {
@@ -1912,6 +2222,7 @@ function renderTypes() {
 }
 
 function openType(id) {
+  saveDraft();
   state.type = id;
   localStorage.setItem('pb.type', id);
   localStorage.setItem('pb.types', JSON.stringify(state.types));
@@ -1931,8 +2242,9 @@ function addType() {
 function removeType() {
   const name = typeName();
   if (!confirm(`Remove ${name} and its setup? This can’t be undone. Your Spotify playlists aren’t affected.`)) return;
-  for (const key of ['pb.class', 'pb.exit', 'pb.extra', 'pb.length', 'pb.past', 'pb.fresh', 'pb.learned', 'pb.marks']) localStorage.removeItem(keyFor(key));
+  for (const key of ['pb.class', 'pb.exit', 'pb.extra', 'pb.length', 'pb.past', 'pb.fresh', 'pb.learned', 'pb.marks', 'pb.went', 'pb.draft']) localStorage.removeItem(keyFor(key));
   state.types = state.types.filter((t) => t.id !== state.type);
+  state.result = null; // or it would be kept again
   openType(SIGNATURE);
   say(`Removed ${name}.`);
   $('type').focus();
@@ -1956,9 +2268,36 @@ $('type-form').onsubmit = (e) => { e.preventDefault(); addType(); };
 $('length').onchange = () => { rescale(); showMix(); };
 $('extra-on').onchange = (e) => { state.extra.on = e.target.checked; remember(); renderExtra(); };
 $('fades').onchange = () => {
-  localStorage.setItem('pb.fade', fadeSeconds());
+  localStorage.setItem('pb.fade', fadeChoice());
+  renderFade();
+  showMix();
+};
+$('mix-cut').onchange = () => {
+  if ($('mix-cut').value.trim() === '') localStorage.removeItem('pb.mixcut'); // back to what's learned
+  else localStorage.setItem('pb.mixcut', JSON.stringify(cutSeconds()));
+  loadCut();
   renderFade();
 };
+$('mix-fix').onclick = () => busy($('mix-fix'), 'Looking…', findFix);
+$('mix-plan').onclick = () => {
+  document.querySelector('input[name=fade][value=mix]').checked = true;
+  localStorage.setItem('pb.fade', 'mix');
+  renderFade();
+  showMix();
+  say('Your next build will be planned for Spotify’s Mix.');
+  $('mix-title').focus({ preventScroll: true });
+};
+$('clean').onchange = () => { localStorage.setItem('pb.clean', $('clean').checked ? 'on' : 'off'); renderRules(); renderStale(); };
+$('name').oninput = keepDraft;
+window.addEventListener('pagehide', saveDraft);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraft(); });
+$('went-open').onclick = openWent;
+$('went-close').onclick = () => { $('went').hidden = true; $('went-open').focus(); };
+$('went-list').onchange = (e) => { $('went-status').textContent = ''; chooseWent(e.target.value); };
+$('went-form').onsubmit = (e) => { e.preventDefault(); keepWent(); };
+$('carry-save').onclick = saveFile;
+$('carry-load').onclick = () => $('carry-file').click();
+$('carry-file').onchange = async (e) => { await busy($('carry-load'), 'Loading…', () => loadFile(e.target.files[0])); e.target.value = ''; };
 $('overflow').onchange = () => {
   localStorage.setItem('pb.overflow', $('overflow').checked ? 'on' : 'off');
   renderExit();
@@ -2017,6 +2356,7 @@ $('fresh-form').onsubmit = (e) => { e.preventDefault(); busy(e.submitter ?? $('f
 $('again').onclick = () => {
   say('');
   keepForUndo('shuffle', 'Undid the shuffle. The songs from before it are back.');
+  for (const s of state.result.setup) s.byHand = false;
   const fit = fitAround(isLocked);
   state.result.overflow = []; // new songs after class too
   state.result.extras = [];
@@ -2035,11 +2375,19 @@ $('save-new').onclick = () => { if ($('save').reportValidity()) busy($('save-new
 setUpFeedback(describePage, describeDetails);
 watchPage('#chat, #chat-open, #shot-big');
 
-async function start() {
-  const fade = document.querySelector(`input[name=fade][value="${Number(localStorage.getItem('pb.fade'))}"]`);
+/** The settings every class type shares. */
+function loadSettings() {
+  const kept = localStorage.getItem('pb.fade') || '0';
+  const fade = [...document.querySelectorAll('input[name=fade]')].find((x) => x.value === kept);
   if (fade) fade.checked = true;
-  renderFade();
   $('overflow').checked = localStorage.getItem('pb.overflow') !== 'off';
+  $('clean').checked = localStorage.getItem('pb.clean') === 'on';
+  loadCut();
+  renderFade();
+}
+
+async function start() {
+  loadSettings();
   if (location.hostname === 'localhost') return location.replace('http://127.0.0.1:8888/');
   try {
     await spotify.completeSignIn();

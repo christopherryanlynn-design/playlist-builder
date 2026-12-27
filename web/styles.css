@@ -141,6 +141,17 @@ summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
 .group h3 small { font-weight: 400; font-size: .9rem; color: var(--soft); text-align: right; }
 .group h3 small.off { color: var(--warn); }
 .group ul { list-style: none; margin: 0; padding: 0; background: var(--card); border-radius: 10px; }
+.actions { grid-column: 3 / -1; display: flex; gap: 6px; }
+.actions .move { padding-inline: 0; width: 36px; }
+#mix-cut-row { display: block; margin-top: 10px; }
+#mix-swaps { list-style: none; margin: 0; padding: 0; }
+#mix-swaps li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+#mix-fix-status:empty, #went-status:empty, #carry-status:empty { display: none; }
+#went > select { width: 100%; margin: 12px 0; }
+#went fieldset { margin: 0 0 12px; padding: 0; border: 0; }
+#went legend { padding: 0; font-weight: 600; }
+#went fieldset > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+#sections .went { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .group li { display: grid; grid-template-columns: 3.6em minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 6px 10px; }
 .group li + li { border-top: 1px solid var(--line); }
 .time { font-variant-numeric: tabular-nums; color: var(--soft); }
@@ -217,6 +228,8 @@ summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
 
 @media (max-width: 560px) {
   .wide { display: none; }
+  .actions { grid-column: 2 / -1; }
+  .actions .move { width: 44px; }
   #sections li { grid-template-columns: auto minmax(0, 1fr) 44px; }
   #sections .source { grid-column: 1 / -1; grid-row: 2; }
   #sections .icon { grid-column: 3; grid-row: 1; }
