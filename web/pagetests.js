@@ -102,6 +102,27 @@ export const pageTests = {
     });
   },
 
+  async 'page: the next class skips songs used in a saved one, and explicit ones too'() {
+    await withPage(async (page, servers) => {
+      const explicit = SECTIONS.map((s) => servers.songNamed(`${s} Song 5`));
+      for (const track of explicit) track.explicit = true;
+      try {
+        await buildFromPlaylist(page, servers);
+        const { id } = await saveClass(page, servers);
+        const barred = [...servers.names(id), ...servers.names('old'), ...explicit.map((t) => t.name)];
+        if (!page.find('#clean').checked) page.find('#clean').click();
+        for (let i = 0; i < 3; i++) {
+          await page.press('#build');
+          checkClass(page, servers);
+          const again = page.songs().filter((name) => barred.includes(name));
+          assert(!again.length, `used ${again}`);
+        }
+      } finally {
+        for (const track of explicit) delete track.explicit; // the other tests share these songs
+      }
+    });
+  },
+
   async 'page: edit a class saved earlier and update the same playlist'() {
     await withPage(async (page, servers) => {
       await buildFromPlaylist(page, servers);
