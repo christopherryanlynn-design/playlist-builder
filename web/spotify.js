@@ -145,6 +145,7 @@ export function toTracks(entries) {
       artists: (t.artists ?? []).map((a) => a.name), // a name can have a comma in it
       durationMs: t.duration_ms,
       url: t.external_urls?.spotify,
+      explicit: t.explicit, // undefined if Spotify doesn't say
     });
   }
   return [...byUri.values()];
@@ -181,3 +182,22 @@ export const REPLACE_MOST = 100;
 /** Puts these songs in a playlist in place of everything there. */
 export const replaceTracks = (id, uris) =>
   call(`/playlists/${encodeURIComponent(id)}/items`, { method: 'PUT', body: { uris } });
+
+/**
+ * Puts one song in another's place and leaves every other entry alone, since replacing the whole list could lose
+ * the transitions set in Spotify. `expected` is the songs the page has on show, to be sure it's still that playlist.
+ */
+export async function swapTrack(id, oldUri, newUri, expected) {
+  const entries = await playlistEntries(id);
+  const at = entries.flatMap((e, i) => (e?.item?.uri === oldUri ? [i] : []));
+  if (at.length !== 1 || toTracks(entries).map((t) => t.uri).join() !== expected.join()) {
+    throw new SpotifyError('This playlist changed in Spotify, so nothing was swapped. Press Reload songs from Spotify and try again.');
+  }
+  const path = `/playlists/${encodeURIComponent(id)}/items`;
+  await call(path, { method: 'POST', body: { uris: [newUri], position: at[0] } });
+  try {
+    await call(path, { method: 'DELETE', body: { items: [{ uri: oldUri }] } });
+  } catch {
+    throw new SpotifyError('The new song went in, but Spotify wouldn’t take the old one out. Remove the old one in Spotify (it’s right after the new one), then press Reload songs from Spotify.');
+  }
+}

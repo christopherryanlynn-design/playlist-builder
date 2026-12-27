@@ -26,7 +26,15 @@ Each **class type** (Signature, Reset, Sculpt, or one you add) keeps its own len
 
 **When something goes wrong**, the message floats at the top of the screen wherever the page is scrolled, and stays until it's closed or the next try.
 
-**Undo** takes back swaps and shuffles one at a time, newest first, until the class is built again. A removed section leaves a line in its place with its own **Undo**, until the next build or a change of class type.
+**↑ and ↓** move a song earlier or later in its section. Class stays exactly as long. Songs keep the order you gave them through swaps, until you shuffle or build again.
+
+**Undo** takes back swaps, moves and shuffles one at a time, newest first, until the class is built again. A removed section leaves a line in its place with its own **Undo**, until the next build or a change of class type.
+
+**The class you’re working on is kept** in that browser, for each class type, so reloading or closing the page doesn’t lose it. Undo starts afresh after a reload.
+
+**How did class go?** is for after you’ve taught a class saved from the page. Mark each section as worked, too long, too short or wrong feel. Too long or too short shows beside that section in the setup, with a button that changes its time. Worked and wrong feel count for or against the AI model’s suggestions used there. It’s kept in that browser.
+
+**Skip songs Spotify marks explicit** leaves them out of builds, swaps and searches. One you chose or locked yourself stays.
 
 **Build with new songs** makes a class that repeats nothing from the playlists you tick. Classes you've counted and playlists named for the class type, like "Signature 3", are ticked to start with. It goes by title and artist, so another version of a song counts as a repeat. A song Spotify no longer plays, or a local file, isn't checked.
 
@@ -41,7 +49,11 @@ Each **class type** (Signature, Reset, Sculpt, or one you add) keeps its own len
 
 For the songs in Spotify's own Radio, choose Radio for a section, type the song if you like, and press **Copy Spotify's own Radio instead**. Spotify doesn't let apps read Radio or get recommendations, so the page opens the song in Spotify and shows how to copy its Radio into your own playlist, then picks that playlist up when you come back, sets the section to Playlist, and lists it as that song's Radio.
 
-**Time a mixed playlist** adds up a playlist played with Spotify's Mix on. Mix shortens each song by a different amount, and Spotify doesn't give apps the shortened times, so the page reads them off the screen. **Read times from Spotify** asks you to share the Spotify window, then picks up each time as you scroll through the playlist, names the last few it still needs, and chimes when it has them all (computers only, no screenshots needed). Or paste, drop or choose screenshots of it, on any device. The reading happens in the browser and pictures aren't sent anywhere. Any time can be typed or corrected, and after three the rest are estimated. The page keeps a running clock, says how far class is from its length, and lets you pick the song class ends on. If you reorder the playlist, press **Reload songs from Spotify** and it marks only the times whose neighbouring songs changed. Times are kept in that browser only, with Spotify's IDs for the playlist and songs.
+**If you play class with Spotify's Mix on**, choose **Spotify’s Mix** under **Between songs**. The page then plans for each song losing a few seconds. It starts with a guess of 5, learns the usual amount from playlists you’ve timed, and takes your own number if you type one. Mix cuts a different amount from every song, so that length is an estimate, not within 1 second. Build and save the class, set its transitions in Spotify, then check it with **Time a mixed playlist**.
+
+**Time a mixed playlist** adds up a playlist played with Spotify's Mix on. Mix shortens each song by a different amount, and Spotify doesn't give apps the shortened times, so the page reads them off the screen. **Read times from Spotify** asks you to share the Spotify window, then picks up each time as you scroll through the playlist, names the last few it still needs, and chimes when it has them all (computers only, no screenshots needed). Or paste, drop or choose screenshots of it, on any device. The reading happens in the browser and pictures aren't sent anywhere. Any time can be typed or corrected, and after three the rest are estimated. The page keeps a running clock, says how far class is from its length, and lets you pick the song class ends on. In a class whose exit song is marked, it ends on the song before that. When a few times are in and class is 5 seconds or more off, **Find a swap to fix the length** lists single swaps that bring it nearer. Choosing one puts the new song in that spot in Spotify and leaves the other songs alone, with an Undo. The new song’s time is estimated until you read it. If you reorder the playlist, press **Reload songs from Spotify** and it marks only the times whose neighbouring songs changed. Times are kept in that browser only, with Spotify's IDs for the playlist and songs.
+
+**Use this setup on another device**, at the bottom of the page, saves everything the browser remembers to a file, and loads it in another browser in place of what’s there. It’s also a backup. It never has the Spotify sign-in, feedback, or a class that isn’t saved yet. Later changes don’t follow by themselves.
 
 ## Use it
 
@@ -71,7 +83,10 @@ GitHub runs them on every pull request, and again before a push to `main` is pub
 | `web/fit.js` | Chooses the songs. Knows nothing about Spotify, so another music service could use it. |
 | `web/fresh.js` | Finds songs that haven't been used before. |
 | `web/songs.js` | Lists matching songs from MusicBrainz as one is typed. |
-| `web/mix.js` | Adds up a playlist played with Mix on. |
+| `web/mix.js` | Adds up a playlist played with Mix on, and finds swaps that fix its length. |
+| `web/draft.js` | Keeps the class on show through a reload. |
+| `web/went.js` | Works out what a section should be next time from how it went. |
+| `web/move.js` | The setup file for another device. |
 | `web/read.js` | Reads song times off pictures of a Spotify playlist. |
 | `web/vendor/tesseract/` | [Tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0 and its English data, the text reader `read.js` uses. Apache 2.0. Loaded only when a picture is read (about 7 MB). |
 | `web/spotify.js` | Sign-in (PKCE, no client secret) and playlist calls. |
@@ -101,5 +116,5 @@ The address is `ENDPOINT` in `web/feedback.js`, and must match the one in `conne
 
 - Spotify's [developer policy](https://developer.spotify.com/policy) says Spotify can't be played publicly from a business and names dance studios. Check what the studio is licensed for before using this in class.
 - The same policy bars apps from mixing or overlapping songs, so this app never does. For blended transitions, turn on crossfade in Spotify itself and pick the same length here; the timing allows for the overlaps.
-- Crossfade in Spotify must match the setting used here, with Mix, Automix, Autoplay, shuffle and repeat off, or class won't end on time. Off is the most exact.
+- Unless you chose **Spotify’s Mix**, crossfade in Spotify must match the setting used here, with Mix, Automix, Autoplay, shuffle and repeat off, or class won't end on time. Off is the most exact.
 - The Spotify sign-in is kept in the browser's local storage. That is fine for a personal app on your own computer. An app for many users should keep it on a server.
