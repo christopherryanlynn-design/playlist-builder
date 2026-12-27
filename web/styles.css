@@ -117,7 +117,10 @@ input[type=number] { width: 5.2em; }
 a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; }
 .icon { padding: 0; width: 44px; }
 #sum.bad, #message.bad, .off { color: var(--warn); font-weight: 600; }
-#message { background: var(--card); border-radius: 8px; padding: 12px 14px; }
+#message { display: flex; align-items: center; gap: 10px; margin: 16px 0; background: var(--card); border-radius: 8px; padding: 6px 6px 6px 14px; }
+#message p { flex: 1; margin: 0; overflow-wrap: anywhere; }
+/* A problem floats at the top of the screen, over everything, centred on the page beside the pinned rail. */
+#message.bad { position: fixed; z-index: 3; top: calc(12px + env(safe-area-inset-top)); left: calc((100vw - var(--rail)) / 2); transform: translateX(-50%); width: min(688px, calc(100vw - var(--rail) - 32px)); max-height: 40dvh; overflow-y: auto; margin: 0; border: 1px solid var(--warn); border-left-width: 5px; box-shadow: 0 8px 30px rgb(28 37 48 / .25); }
 
 details { margin: 0 0 20px; }
 summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
@@ -174,20 +177,21 @@ summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
 #chat-back { margin-right: auto; padding-left: 0; }
 #chat-back:not([hidden]) ~ h2 { order: 1; flex-basis: 100%; }
 #chat-ref { order: 2; flex-basis: 100%; }
-#chat-ref, #chat-list small { font-size: .85rem; color: var(--soft); }
+#chat-ref, #chat-threads li small { font-size: .85rem; color: var(--soft); }
 #chat-signin p { margin: 0 0 10px; }
 #chat-threads { min-height: 0; overflow-y: auto; }
-#chat-list { list-style: none; margin: 10px 0 0; padding: 0; }
-#chat-list button { display: block; width: 100%; margin-top: 8px; text-align: left; }
-#chat-list b, #chat-list small { display: block; overflow-wrap: anywhere; }
-#chat-list .new { border-color: var(--ink); }
-#chat-list .new small { font-weight: 700; }
-#chat-list span { display: block; margin-top: 4px; font-size: .9rem; overflow-wrap: anywhere; }
+#chat-threads ul { list-style: none; margin: 10px 0 0; padding: 0; }
+#chat-threads li button { display: block; width: 100%; margin-top: 8px; text-align: left; }
+#chat-threads li b, #chat-threads li small { display: block; overflow-wrap: anywhere; }
+#chat-threads .new { border-color: var(--ink); }
+#chat-threads .new small { font-weight: 700; }
+#chat-threads li span { display: block; margin-top: 4px; font-size: .9rem; overflow-wrap: anywhere; }
 #chat-todo { margin: 0 0 8px; padding: 9px 12px; border: 1px solid var(--accent); border-left-width: 5px; border-radius: 8px; background: var(--card); }
 #chat-todo p { margin: 2px 0 0; overflow-wrap: anywhere; }
 #chat-todo .hint { font-size: .9rem; }
 #chat-state { margin: 0 0 8px; }
 #chat-state:empty, #chat-list-status:empty { display: none; }
+#chat-done { margin-top: 12px; }
 #chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 #chat-log p { margin: 0; padding: 9px 12px; max-width: 88%; border-radius: 10px; overflow-wrap: anywhere; white-space: pre-line; }
 #chat-log .them { align-self: flex-start; background: var(--card); border: 1px solid var(--line); }

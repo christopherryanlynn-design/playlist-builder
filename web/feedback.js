@@ -43,10 +43,11 @@ const stateOf = (t) => {
   const todo = todoOf(t);
   return todo ? (todo.closes ? 'Your turn' : 'Needs your answer') : 'Open';
 };
-/** How many tickets wait on her, in words. */
+/** What's left for her to do, in words. */
 const waiting = () => {
   const n = threads.filter(todoOf).length;
-  return n ? `${n} ${n === 1 ? 'ticket needs' : 'tickets need'} something from you.` : '';
+  if (n) return `${n} ${n === 1 ? 'ticket needs' : 'tickets need'} something from you.`;
+  return threads.every((t) => t.done) ? 'No open tickets.' : '';
 };
 const todoLabel = (todo) => (todo.closes ? 'To close this' : 'Please answer');
 const find = (id) => threads.find((t) => t.report === id);
@@ -137,15 +138,17 @@ function showList() {
   renderList();
   readThreads();
 }
+const inList = (id) => $('chat-threads').querySelector(`[data-id="${CSS.escape(id)}"]`);
 function renderList() {
-  const focused = $('chat-list').contains(document.activeElement) && document.activeElement.dataset.id;
+  const focused = $('chat-threads').contains(document.activeElement) && document.activeElement.dataset.id;
   const had = seen();
+  const hasNew = (t) => replies(t) > (had[t.report] ?? 0);
   // The ones waiting on her come first; otherwise the server's order, newest first.
   const inOrder = [...threads.filter(todoOf), ...threads.filter((t) => !todoOf(t))];
-  $('chat-list').replaceChildren(...inOrder.map((t) => {
+  const row = (t) => {
     const button = document.createElement('button');
     const day = new Date(t.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    const isNew = replies(t) > (had[t.report] ?? 0);
+    const isNew = hasNew(t);
     const note = [unbroken(t.report), stateOf(t), isNew && 'New reply', day].filter(Boolean).join(' · ');
     const todo = todoOf(t);
     const step = todo && `${todoLabel(todo)}: ${unbroken(todo.text)}`;
@@ -158,8 +161,15 @@ function renderList() {
     const li = document.createElement('li');
     li.append(button);
     return li;
-  }));
-  if (focused) $('chat-list').querySelector(`[data-id="${CSS.escape(focused)}"]`)?.focus();
+  };
+  // Done ones are folded away, once she's seen every reply there.
+  const away = (t) => t.done && !hasNew(t);
+  const done = inOrder.filter(away);
+  $('chat-list').replaceChildren(...inOrder.filter((t) => !away(t)).map(row));
+  $('chat-done-list').replaceChildren(...done.map(row));
+  $('chat-done').hidden = !done.length;
+  $('chat-done-count').textContent = `Done (${done.length})`;
+  if (focused) inList(focused)?.focus();
 }
 
 /** One ticket's thread, or a new message (''). */
@@ -358,7 +368,10 @@ export function setUpFeedback(describe, address = ENDPOINT) {
   $('chat-new').onclick = () => showThread('');
   $('chat-back').onclick = () => {
     showList();
-    ($('chat-list').querySelector(`[data-id="${CSS.escape(open)}"]`) ?? $('chat-new')).focus();
+    const row = inList(open);
+    if (!row) $('chat-new').focus();
+    else if ($('chat-done-list').contains(row) && !$('chat-done').open) $('chat-done-count').focus();
+    else row.focus();
   };
   const close = () => {
     if (localStorage.getItem(PIN)) localStorage.setItem(PIN, 'closed'); // reopens at the side, but not by itself

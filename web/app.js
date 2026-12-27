@@ -149,11 +149,11 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+/** A message at the top of the page. A problem floats over it instead, so it shows wherever the page is scrolled. */
 function say(text, bad = false) {
-  $('message').textContent = text;
+  $('message-text').textContent = text;
   $('message').hidden = !text;
   $('message').classList.toggle('bad', bad);
-  if (text && bad) $('message').scrollIntoView({ block: 'nearest' }); // the button may be a screen or two below it
 }
 
 /** Runs a button's work once at a time and shows any failure in plain words. */
@@ -1812,7 +1812,7 @@ function describePage() {
     lines.push(`Result: ${clock(result.totalMs)}, ${offBy(result.offMs)}, ${result.plan.flat().length} songs, ${state.locked.size} locked, ${state.removed.size} swapped out`);
   }
   if (result && state.newSongs) lines.push('Built from: new songs');
-  if (!$('message').hidden) lines.push(`Message showing: ${$('message').textContent}`);
+  if (!$('message').hidden) lines.push(`Message showing: ${$('message-text').textContent}`);
   lines.push(`Window: ${innerWidth}×${innerHeight}`, `Browser: ${navigator.userAgent}`);
   return lines.join('\n');
 }
@@ -1916,6 +1916,7 @@ $('account').onclick = () => {
   if (state.sample && spotify.isSignedIn()) start();
   else show('welcome');
 };
+$('message-close').onclick = () => say('');
 $('type').onchange = (e) => openType(e.target.value);
 $('type-add').onclick = () => { $('type-form').hidden = false; $('type-name').value = ''; $('type-name').focus(); };
 $('type-cancel').onclick = () => { $('type-form').hidden = true; $('type-add').focus(); };
