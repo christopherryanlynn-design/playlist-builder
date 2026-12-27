@@ -5,6 +5,7 @@ import { matchTimes } from './read.js';
 import { queryFor, songsFrom } from './songs.js';
 import { toTracks } from './spotify.js';
 import { samplePlaylists } from './sample.js';
+import { pageTests } from './pagetests.js';
 
 const MIN = 60_000;
 function seeded(seed) {
@@ -481,13 +482,16 @@ const tests = {
   },
 };
 
-const results = await Promise.all(Object.entries(tests).map(async ([name, run]) => {
+const attempt = async ([name, run]) => {
   try {
     return { name, pass: true, note: (await run()) ?? '' };
   } catch (err) {
     return { name, pass: false, note: err.message };
   }
-}));
+};
+const results = await Promise.all(Object.entries(tests).map(attempt));
+// One at a time: only one page can have the keyboard, and losing it closes things.
+for (const test of Object.entries(pageTests)) results.push(await attempt(test));
 window.testResults = results;
 document.querySelector('#out').textContent = results
   .map((r) => `${r.pass ? 'PASS' : 'FAIL'}  ${r.name}${r.note ? `  (${r.note})` : ''}`).join('\n');

@@ -62,6 +62,8 @@ Run `python3 test.py` (`py test.py` on Windows). It opens the tests in a hidden 
 
 To see them in a browser instead, open http://127.0.0.1:8888/tests.html with the app running.
 
+The ones whose names start with `page:` use the real page, pressing its buttons and typing in its boxes: build a class and save it, swap and undo, lock and build again, edit a saved class, and what shows when the sign-in has expired or Spotify has a problem. Spotify, MusicBrainz and the household server are pretended, with canned replies, so they need no sign-in and send nothing. They leave the sign-in and setups in your browser alone. If the page starts asking a server for something new, add its reply to `web/pretend.js`, or the test says what was asked for and fails.
+
 GitHub runs them on every pull request, and again before a push to `main` is published. If one fails, the live site stays as it was.
 
 ## Files
@@ -79,6 +81,9 @@ GitHub runs them on every pull request, and again before a push to `main` is pub
 | `web/feedback.js` | The Feedback window. Sends messages to the household server, which logs them in Task Master. |
 | `web/screenshot.js` | Draws a picture of the page for a feedback message. |
 | `web/sample.js` | Made-up songs for trying it without an account. |
+| `web/tests.js` | The tests. |
+| `web/pagetests.js` | The tests that use the real page. |
+| `web/pretend.js` | The pretend servers those use, and what opens the page with them. |
 | `serve.py` | Local web server, reachable only from this computer. |
 | `test.py` | Runs the tests in a hidden browser. |
 
