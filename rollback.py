@@ -17,7 +17,7 @@ from pathlib import Path
 import test
 
 # The release to go back to. Move it on once a newer one has proved itself.
-RELEASE = "5848b18e0049347a2d5e54c5f7699398f68731b5"
+RELEASE = "f3d0b7b3f183b9d2c07e33ad474000a6f3286413"
 HERE = Path(__file__).resolve().parent
 PAGE = b"""<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><body><script type="module" src="/check.js"></script>"""
 SCRIPTS = {"/check.js": HERE / "rollback" / "check.js", "/spotify.js": HERE / "rollback" / "spotify.js"}
