@@ -2,6 +2,7 @@
 import { assert, SECTIONS, withPage } from './pretend.js';
 
 const CLASS_MS = 50 * 60_000;
+const PENCIL = '#sections li .edit'; // opens the first section's songs, time and source
 const swapButton = (song) => `[aria-label="Swap ${song}"]`;
 const lockButton = (song) => `[aria-label="Lock ${song}"]`;
 const same = (a, b) => a.join() === b.join();
@@ -19,6 +20,7 @@ function checkClass(page, servers) {
 
 /** Builds a class from one of her playlists. */
 async function buildFromPlaylist(page, servers) {
+  await page.press(PENCIL);
   await page.press('#sections li input[value="playlist"]');
   page.choose('[aria-label="Playlist for Breathwork"]', 'all');
   await page.press('#build');
@@ -26,7 +28,7 @@ async function buildFromPlaylist(page, servers) {
 }
 async function saveClass(page, servers) {
   await page.press('#save-go');
-  assert(page.text('#saved').startsWith('Saved.'), `not saved. The page says: ${page.text('#message-text')}`);
+  assert(page.text('#saved').startsWith('Saved in Spotify: '), `not saved. The page says: ${page.text('#message-text')}`);
   return servers.playlists.at(-1);
 }
 /** Swaps a song for the first one offered, and returns that one's name. */
@@ -47,6 +49,7 @@ function checkMessage(page, text) {
 export const pageTests = {
   async 'page: name a song, build a class and save it to Spotify'() {
     await withPage(async (page, servers) => {
+      await page.press(PENCIL);
       page.type('[aria-label="Song for Breathwork"]', 'Holocene');
       await page.until(() => page.shows('.suggest li'), 'no songs listed');
       await page.press('.suggest li');
@@ -123,7 +126,7 @@ export const pageTests = {
       assert(page.text('#save-go') === 'Update playlist', page.text('#save-go'));
       const onShow = page.songs();
       await page.press('#save-go');
-      assert(page.text('#saved').startsWith('Updated.'), `not updated. The page says: ${page.text('#message-text')}`);
+      assert(page.text('#saved').startsWith('Updated in Spotify: '), `not updated. The page says: ${page.text('#message-text')}`);
       assert(servers.playlists.length === 3, 'made another playlist');
       assert(same(servers.names(id), onShow) && onShow.includes(pick) && !onShow.includes(old), `showed ${onShow}, saved ${servers.names(id)}`);
     });
@@ -138,7 +141,8 @@ export const pageTests = {
       assert(page.shows('#builder') && !page.shows('#message') && servers.access === 'access-1+', 'the sign-in wasn’t renewed');
 
       // One that Spotify has ended can't be, in the middle of a class or on opening the page.
-      await page.press('#sections li input[value="playlist"]');
+      await page.press(PENCIL);
+  await page.press('#sections li input[value="playlist"]');
       page.choose('[aria-label="Playlist for Breathwork"]', 'all');
       const kept = page.storage.getItem('pb.token');
       servers.revoke();
@@ -154,7 +158,8 @@ export const pageTests = {
 
   async 'page: a Spotify error is shown in plain words and goes with feedback'() {
     await withPage(async (page, servers) => {
-      await page.press('#sections li input[value="playlist"]');
+      await page.press(PENCIL);
+  await page.press('#sections li input[value="playlist"]');
       page.choose('[aria-label="Playlist for Breathwork"]', 'all');
       for (const [trouble, text] of [
         [{ status: 429, message: 'API rate limit exceeded' }, 'Spotify is limiting requests right now. Wait a minute and try again.'],

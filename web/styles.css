@@ -19,7 +19,9 @@
   caret-color: var(--strong);
 }
 * { box-sizing: border-box; }
-html { scroll-padding: 140px 0; } /* so nothing being typed in or tabbed to is under a fixed bar */
+/* So nothing scrolled to or tabbed to is under a fixed bar. */
+html { scroll-padding: calc(128px + var(--score, 0px)) 0 140px; }
+html:has(.wide) { scroll-padding: 84px 0; }
 [hidden] { display: none !important; }
 ::selection { background: var(--go); color: var(--ink); }
 body { margin: 0; background: var(--page); color: var(--ink); font: 400 1rem/1.45 Figtree, "Segoe UI", system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
@@ -107,7 +109,7 @@ summary { min-height: 44px; padding: 10px 0; color: var(--strong); font-weight: 
 #class-screen { padding: 14px 16px 150px; }
 body:not(.wide)[data-step=setup] #class, body:not(.wide)[data-step=class] #setup { display: none; }
 .wide #class-screen { display: grid; grid-template-columns: minmax(400px, 476px) minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1480px; margin: 0 auto; padding: 20px 24px 24px 32px; }
-.wide #class { position: sticky; top: calc(var(--bar) + 20px); height: calc(100dvh - var(--bar) - 44px); overflow-y: auto; border-radius: 22px; background: var(--card); container: class / inline-size; }
+.wide #class { position: sticky; top: calc(var(--bar) + 20px); height: calc(100dvh - var(--bar) - 44px); overflow-y: auto; border-radius: 22px; background: var(--card); scroll-padding: calc(var(--score, 0px) + 10px) 0 10px; container: class / inline-size; }
 
 #pick { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; }
 #pick label { display: flex; align-items: center; gap: 8px; }
@@ -122,12 +124,12 @@ body:not(.wide) #length { width: 3.8em; padding-inline: 8px; }
 input[aria-invalid=true] { border: 2px solid var(--warn); }
 #sections-title { margin: 18px 0 12px; }
 #sections { display: grid; gap: 9px; margin: 0 0 6px; padding: 0; list-style: none; }
-#sections > li { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: start; padding: 8px 14px 12px 0; border-radius: 16px; background: var(--card); }
-#sections > li > .number { padding-top: 21px; color: var(--strong); font-size: 2.125rem; font-weight: 700; line-height: 1; letter-spacing: -.03em; text-align: center; }
+#sections > li { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: start; padding: 6px 14px 11px 0; border-radius: 16px; background: var(--card); }
+#sections > li > .number { padding-top: 17px; color: var(--strong); font-size: 2.125rem; font-weight: 700; line-height: 1; letter-spacing: -.03em; text-align: center; }
 #sections > li.cut { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 4px 18px; border: 1px dashed var(--edge); background: none; }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .top h3 { min-width: 0; overflow-wrap: anywhere; }
-button.edit { gap: 8px; margin-right: -10px; color: var(--soft); font-weight: 500; text-align: right; }
+button.edit { flex: none; gap: 8px; margin: -4px -10px -5px 0; color: var(--soft); font-weight: 500; text-align: right; }
 #sections .bad .edit { color: var(--warn); font-weight: 700; }
 button.edit[aria-expanded=true] { color: var(--strong); }
 #sections input[type=text], #sections select { width: 100%; }
@@ -171,6 +173,8 @@ button.edit[aria-expanded=true] { color: var(--strong); }
 /* The one next thing to do: always on show, at the foot of whichever step is open. */
 #foot, body:not(.wide) #save-bar { position: fixed; z-index: 3; left: 0; right: var(--rail); bottom: 0; padding: 10px 16px calc(14px + env(safe-area-inset-bottom)); background: var(--page); box-shadow: 0 -1px 0 var(--light); }
 #foot .row { flex-direction: column-reverse; gap: 2px; }
+/* Its own button is the next thing while the new songs panel is open. */
+#setup:has(#fresh:not([hidden])) #foot .row, #setup:has(#fresh:not([hidden]) ~ #foot #fresh-status:empty) #foot { display: none; }
 #foot .primary, body:not(.wide) #save-bar .primary { width: 100%; min-height: 52px; font-size: 1.0625rem; }
 #fresh-status { padding-bottom: 6px; text-align: center; }
 .wide #foot { position: sticky; right: 0; margin: 10px -8px 0; padding: 12px 8px; box-shadow: none; }
@@ -216,6 +220,7 @@ body:not(.wide) #result-said { font-size: .9375rem; }
 .wide .big { font-size: 4.25rem; }
 .wide .how { font-size: 1.3125rem; }
 .wide #save-bar button { min-height: 46px; }
+.wide #undo[hidden] + #save-bar { grid-column: 2 / -1; }
 
 #timeline { grid-column: 1 / -1; display: flex; gap: 3px; margin-top: 10px; }
 #timeline button { flex-basis: 0; justify-content: flex-start; gap: 8px; min-width: 24px; min-height: 44px; padding: 0 8px; overflow: hidden; border: 0; border-radius: 10px; background: var(--strong); color: #fff; }
@@ -236,17 +241,16 @@ body:not(.wide) #result-said { font-size: .9375rem; }
 #stale { margin: 6px 0 12px; padding: 12px 14px 12px 16px; border-radius: 16px; background: var(--page); }
 #stale p { flex: 1 1 200px; }
 #saved:not(:empty) { margin: 6px 0 12px; padding: 14px 16px; border-radius: 16px; background: var(--page); overflow-wrap: anywhere; }
-#saved { scroll-margin-top: 250px; }
 #saved b { display: block; font-size: 1.0625rem; }
 #saved .button { margin: 10px 0; }
 #saved span { display: block; }
 #result-note { max-width: 70ch; color: var(--soft); }
+#tracks + #result-note { margin-top: 24px; }
 #class-tools { align-items: end; justify-content: space-between; margin-top: 12px; }
 #save { flex: 1 1 240px; max-width: 420px; }
 #name { display: block; width: 100%; margin-top: 4px; }
 
-.group { margin-top: 24px; scroll-margin-top: 250px; }
-.wide .group { scroll-margin-top: 190px; }
+.group { margin-top: 24px; }
 .group ul { margin: 0; padding: 0; list-style: none; }
 .head { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding-bottom: 8px; }
 .head .number, #past-songs .number, #mix-songs .number { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--page); color: var(--strong); font-size: 1.125rem; font-weight: 700; }
@@ -278,7 +282,7 @@ body:not(.wide) .actions span { display: none; }
 body:not(.wide) .actions { margin-right: -8px; }
 body:not(.wide) .actions button { min-width: 40px; padding: 0; }
 @container class (max-width: 660px) {
-  #save-bar { grid-column: 1 / -1; grid-row: 2; margin-top: 10px; }
+  .wide #save-bar, .wide #undo[hidden] + #save-bar { grid-column: 1 / -1; grid-row: 2; margin-top: 10px; }
   #undo { grid-column: 3; }
   .actions span { display: none; }
   .actions button { min-width: 42px; padding: 0; }
@@ -325,7 +329,7 @@ body:not(.wide) .actions button { min-width: 40px; padding: 0; }
 #mix-total { color: var(--strong); font-size: 1.75rem; font-weight: 700; letter-spacing: -.02em; }
 #mix-end-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
 #mix-end { flex: 1 1 220px; min-width: 0; }
-#mix-songs li, #mix-songs input { scroll-margin-top: 170px; }
+#mix-songs li, #mix-songs input { scroll-margin-top: 90px; }
 body:not(.wide) #mix-songs li { grid-template-columns: 48px minmax(0, 1fr) auto; }
 #mix-songs .time { display: block; }
 #mix-songs .at, .sheet .new { display: none; }
@@ -388,6 +392,22 @@ body:not(.wide) #mix-songs li { grid-template-columns: 48px minmax(0, 1fr) auto;
 #went-status { margin-top: 12px; }
 #chat-form .row { margin-top: 8px; }
 
+/* Between a phone and a computer, or beside a pinned Feedback window: one column, no wider than is easy to use. */
+@media (min-width: 700px) {
+  body:not(.wide) #class-screen { max-width: 672px; margin: 0 auto; }
+  body:not(.wide) #foot .row, body:not(.wide) #save-bar { padding-inline: max(16px, calc((100vw - var(--rail) - 640px) / 2)); }
+  body:not(.wide) #foot .row { padding-inline: calc((100vw - var(--rail) - 672px) / 2); }
+}
+/* A phone on its side, or zoomed far in: only the main button stays put. */
+@media (max-height: 560px) {
+  html { scroll-padding: 16px 0 90px; }
+  body:not(.wide) :is(.bar, #steps, #score, #mix-sum) { position: static; }
+  body:not(.wide) .bar { position: relative; }
+  body:not(.wide) #foot .row { flex-flow: row-reverse nowrap; }
+  body:not(.wide) #foot .primary { flex: 1; width: auto; }
+  .wide #score { position: static; }
+  .wide #class { scroll-padding: 10px 0; }
+}
 @media (max-width: 560px) {
   #chat .long { display: none; }
 }

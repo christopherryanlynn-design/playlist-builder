@@ -235,8 +235,12 @@ function closeMenu() {
   $('screens').classList.remove('open');
   $('menu').setAttribute('aria-expanded', 'false');
 }
-// The feedback rail can take the room, so this goes by the page's own width, not the window's.
-new ResizeObserver(([{ contentRect }]) => document.body.classList.toggle('wide', contentRect.width >= 1000)).observe(document.body);
+// The feedback rail can take the room. Goes by the window, not what's left beside a scrollbar, which comes and goes with the layout.
+const WIDE = 1000;
+const fitWidth = () => document.body.classList.toggle('wide', innerWidth - (parseFloat(getComputedStyle(document.documentElement).paddingRight) || 0) >= WIDE);
+fitWidth();
+window.addEventListener('resize', fitWidth);
+new MutationObserver(fitWidth).observe(document.documentElement, { attributeFilter: ['class'] });
 
 // ---- Setup form ----
 
@@ -1412,7 +1416,7 @@ function renderStale() {
   const stale = !result.opened && result.made !== setupKey(result.allNew);
   $('stale').hidden = !stale;
   $('save-go').textContent = editing ? 'Update playlist' : stale && !sample ? 'Save the older class' : 'Save to Spotify';
-  $('save-go').classList.toggle('primary', !$('saved').textContent); // once saved, Open in Spotify is the next thing
+  $('save-go').classList.toggle('primary', !$('saved').textContent && !stale); // otherwise Open in Spotify or Build again is the next thing
   $('save-go').hidden = Boolean(editing?.partial);
   $('save-new').hidden = !editing;
   $('name-label').textContent = editing ? 'Name, if you save a new one' : 'Playlist name';
@@ -1542,7 +1546,8 @@ async function readOld(status) {
 function openFresh() {
   $('fresh').hidden = false;
   renderFresh();
-  $('fresh-title').focus();
+  $('fresh').scrollIntoView({ block: 'start' });
+  $('fresh-title').focus({ preventScroll: true });
 }
 function renderFresh() {
   // Both ways of finding new songs skip the same playlists, so they share the one list.
@@ -1603,6 +1608,8 @@ async function buildFresh(radio) {
     status(''); // before the result is scrolled to, or losing this line would shift it
     await build(new Map(finding.map((s, i) => [s, found[i].pool])), { asked, picks: new Map(finding.map((s, i) => [s, found[i].picks])), allNew: !radio, made });
     if (radio ? songs.length === 1 : style) $('name').value = `${typeName()} ${classMinutes()} min class, ${radio ? `like ${songs[0].slice(0, 50)}` : style.slice(0, 50)}, ${today()}`;
+    if (!radio) $('fresh').hidden = true;
+    renderFresh();
     const mixed = names.filter((_, i) => found[i].byArtists);
     $('result-from').textContent = `${old.length ? `${finding.length < sections.length ? 'The suggested songs aren’t' : state.locked.size ? 'Apart from any you locked, nothing here is' : 'All new: nothing here is'} in the ${old.length === 1 ? 'playlist' : `${old.length} playlists`} you ticked. ` : ''}${style
       ? `Songs were suggested ${radio ? (songs.length ? `to go with ${quoted(songs, ' and ')}` : 'to suit the vibes you typed') : `for “${style}”`}.${mixed.length ? ` There weren’t enough for ${mixed.join(', ')}, so your ticked playlists’ artists filled in.` : ''}`
@@ -1976,6 +1983,11 @@ function renderResult() {
   $('result-title').classList.toggle('off', Math.abs(offMs) > CLASS_TOLERANCE_MS);
   $('result-note').textContent = ok ? (opened ? 'Swaps keep class, and each section, about as long as they were.' : 'Section changes fall on the song change closest to your plan.') : `This is the closest fit. ${missAdvice()}`;
 
+  // What's only good to know goes under the songs. A miss, or a playlist that can't be updated, is said first.
+  const notes = [$('result-note'), $('result-from')];
+  if (ok && !state.editing?.partial) $('tracks').after(...notes);
+  else $('class-tools').before(...notes);
+
   let at = 0;
   const bars = [];
   const groups = plan.map((tracks, i) => {
@@ -2043,6 +2055,8 @@ function fitNames() {
   for (const name of names.filter((n) => n.scrollWidth > n.clientWidth)) name.hidden = true;
 }
 new ResizeObserver(fitNames).observe($('timeline'));
+// How much the total and timeline cover, so nothing scrolled to or tabbed to ends up under them.
+new ResizeObserver(() => document.documentElement.style.setProperty('--score', `${$('score').offsetHeight}px`)).observe($('score'));
 function goToSection(i) {
   const head = $('tracks').children[i].querySelector('h3');
   head.closest('.group').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -2332,7 +2346,7 @@ function openWent() {
   $('went-list').replaceChildren(el('option', { value: '', textContent: saved.length ? 'Choose a class' : 'No classes saved from here yet' }),
     ...saved.map((id) => el('option', { value: id, textContent: state.playlists.find((p) => p.id === id)?.name ?? state.marks[id].name })));
   $('went-status').textContent = '';
-  chooseWent(saved[0] ?? '');
+  chooseWent((isWide() && saved[0]) || ''); // on a phone the newest one's questions would push past classes off the screen
 }
 function chooseWent(id) {
   $('went-list').value = id;
@@ -2490,8 +2504,9 @@ $('add-section').onclick = () => {
   renderSections();
   openSection(section).querySelector('.field input').focus();
 };
-$('class-open').onclick = () => showScreen('class');
-$('past-open').onclick = () => { say(''); openPast(); if (!state.sample) openWent(); scrollTo(0, 0); };
+const showTop = (panel) => { scrollTo(0, 0); $(`${panel}-title`).focus({ preventScroll: true }); };
+$('class-open').onclick = () => { showScreen('class'); if (!isWide()) $('menu').focus({ preventScroll: true }); };
+$('past-open').onclick = () => { say(''); openPast(); if (!state.sample) openWent(); showTop(state.sample ? 'past' : 'went'); };
 $('step-setup').onclick = () => showStep('setup');
 $('step-class').onclick = () => showStep('class');
 $('menu').onclick = () => $('menu').setAttribute('aria-expanded', $('screens').classList.toggle('open'));
@@ -2504,7 +2519,7 @@ document.addEventListener('keydown', (e) => {
 $('past-list').onchange = (e) => choosePast(e.target.value);
 $('past-use').onclick = usePast;
 $('past-edit').onclick = () => busy($('past-edit'), 'Opening…', editPast);
-$('mix-open').onclick = () => { say(''); openMix(); scrollTo(0, 0); };
+$('mix-open').onclick = () => { say(''); openMix(); showTop('mix'); };
 $('mix-watch').onclick = watchSpotify;
 $('mix-watch').hidden = !canWatch;
 $('mix-shots').className = canWatch ? 'quiet' : 'primary';
