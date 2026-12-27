@@ -123,7 +123,7 @@ Before a big release:
 
 ## Design help
 
-[Impeccable](https://impeccable.style) 4.13.21 (Apache 2.0) is a design skill for Claude Code, in `.claude/skills/impeccable` and `.claude/agents`. It isn't part of the app or the live site. In Claude Code, type `/impeccable critique` or `/impeccable audit` and the part of the page to look at. Its automatic check after each edit isn't installed. Its telemetry is off, in `.impeccable/config.json`. To update it, run `npx impeccable update`. It reads [PRODUCT.md](PRODUCT.md), which says who the app is for and what design work must keep.
+[Impeccable](https://impeccable.style) 4.13.21 (Apache 2.0) is a design skill for Claude Code, in `.claude/skills/impeccable` and `.claude/agents`. It isn't part of the app or the live site. In Claude Code, type `/impeccable critique` or `/impeccable audit` and the part of the page to look at. Its automatic check after each edit isn't installed. Its telemetry is off, in `.impeccable/config.json`. To update it, run `npx impeccable update`. It reads [PRODUCT.md](PRODUCT.md), which says who the app is for and what design work must keep, and [DESIGN.md](DESIGN.md), which says how it looks and why.
 
 ## Feedback window
 

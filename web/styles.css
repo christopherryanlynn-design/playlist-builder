@@ -23,7 +23,7 @@
 html { scroll-padding: calc(128px + var(--score, 0px)) 0 140px; }
 html:has(.wide) { scroll-padding: 84px 0; }
 [hidden] { display: none !important; }
-::selection { background: var(--go); color: var(--ink); }
+::selection { background: var(--light); color: var(--ink); }
 body { margin: 0; background: var(--page); color: var(--ink); font: 400 1rem/1.45 Figtree, "Segoe UI", system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
 h1, h2, h3, p { margin: 0; }
 h2 { font-size: 1.4375rem; font-weight: 700; line-height: 1.2; letter-spacing: -.015em; text-wrap: balance; }
@@ -225,7 +225,7 @@ body:not(.wide) #result-said { font-size: .9375rem; }
 #timeline { grid-column: 1 / -1; display: flex; gap: 3px; margin-top: 10px; }
 #timeline button { flex-basis: 0; justify-content: flex-start; gap: 8px; min-width: 24px; min-height: 44px; padding: 0 8px; overflow: hidden; border: 0; border-radius: 10px; background: var(--strong); color: #fff; }
 #timeline button:nth-child(even) { background: var(--light); color: var(--ink); }
-#timeline button:hover { box-shadow: inset 0 0 0 2px var(--go); }
+#timeline button:hover { box-shadow: inset 0 0 0 2px #fff; }
 #timeline button:nth-child(even):hover { box-shadow: inset 0 0 0 2px var(--strong); }
 #timeline .number { flex: 1; font-size: 1.125rem; font-weight: 700; text-align: center; }
 #timeline .name { display: none; }
@@ -280,7 +280,7 @@ body:not(.wide) #result-said { font-size: .9375rem; }
 .actions [aria-pressed=true], .actions [aria-expanded=true], .actions [aria-pressed=true]:hover, .actions [aria-expanded=true]:hover { background: var(--strong) !important; color: #fff; }
 body:not(.wide) .actions span { display: none; }
 body:not(.wide) .actions { margin-right: -8px; }
-body:not(.wide) .actions button { min-width: 40px; padding: 0; }
+body:not(.wide) .actions button { min-width: 44px; padding: 0; }
 @container class (max-width: 660px) {
   .wide #save-bar, .wide #undo[hidden] + #save-bar { grid-column: 1 / -1; grid-row: 2; margin-top: 10px; }
   #undo { grid-column: 3; }
@@ -411,6 +411,7 @@ body:not(.wide) #mix-songs li { grid-template-columns: 48px minmax(0, 1fr) auto;
 @media (max-width: 560px) {
   #chat .long { display: none; }
 }
+@media (max-width: 360px) { body:not(.wide) .actions button { min-width: 40px; } }
 @media (max-width: 400px) {
   .bar { gap: 6px; padding-inline: 12px 8px; }
   .bar h1 { font-size: 1.0625rem; }

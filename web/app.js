@@ -456,8 +456,7 @@ function sourceLine(section, i) {
   if (kind === 'radio') return section.like.trim() ? `Songs like “${section.like.trim()}”` : '';
   if (kind === 'playlist') {
     const list = state.playlists.find((p) => p.id === section.playlist);
-    const first = state.sections.findIndex((s) => known(s.playlist)) === i;
-    return list ? `Songs from ${listName(list)}${first || openSections.has(section.id) ? '. The vibe is a note for you' : ''}.` : 'No playlist chosen yet. Press the pencil to choose one.';
+    return list ? `Songs from ${listName(list)}${section.vibe?.trim() || openSections.has(section.id) ? '. The vibe is a note for you' : ''}.` : 'No playlist chosen yet. Press the pencil to choose one.';
   }
   const text = sourceIfNone();
   if (openSections.has(section.id)) return text;
@@ -936,7 +935,7 @@ async function editPast() {
     if (state.sections !== sections || past.id !== id) return; // something else was opened meanwhile
     const pools = fillPools(own);
     const setup = main.map(({ section, songs }, i) => ({
-      id: section.id, name: labelOf(section), picks: new Map(),
+      id: section.id, name: labelOf(section), picks: new Map(), vibe: state.marks[id]?.vibes?.[section.id] ?? '',
       targetMs: { ...lengthsFor(songs), timed: true, count: { min: songs.length, max: songs.length } },
       pool: [...new Map([...songs, ...pools[i]].map((t) => [t.uri, t])).values()],
     }));
@@ -2036,11 +2035,11 @@ function renderResult() {
   keepDraft();
 }
 
-/** The vibe a section was built with. On a playlist it's only her note, so it follows what's typed now. */
+/** The vibe a section was built with. On a playlist it's only her note, so it follows what's typed now. A class opened to edit keeps the ones it was saved with. */
 function vibeShown({ id, vibe }) {
   const section = state.sections.find((s) => s.id === id);
   const now = section?.vibe?.trim() ?? '';
-  return vibe === undefined || (section && sourceKind(section) === 'playlist') ? now : vibe;
+  return vibe === undefined || (!state.result.opened && section && sourceKind(section) === 'playlist') ? now : vibe;
 }
 function renderVibes() {
   for (const note of $('tracks').querySelectorAll('[data-vibe]')) {

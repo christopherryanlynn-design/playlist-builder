@@ -108,6 +108,7 @@ export const pageTests = {
   async 'page: edit a class saved earlier and update the same playlist'() {
     await withPage(async (page, servers) => {
       await buildFromPlaylist(page, servers);
+      page.type('.vibe input', 'calm');
       const { id, name } = await saveClass(page, servers);
       const before = page.songs();
       const sections = SECTIONS.map((s) => page.songs(s).length);
@@ -120,6 +121,11 @@ export const pageTests = {
       assert(same(page.songs(), before), `saved ${before}, opened ${page.songs()}`);
       assert(same(SECTIONS.map((s) => page.songs(s).length), sections), 'the sections start in different places');
 
+      // These songs weren't chosen for a vibe typed since, so it isn't shown or saved with them.
+      page.type('.vibe input', 'disco');
+      const vibe = () => page.text('#tracks .head em');
+      assert(vibe() === 'calm', `the class’s vibe became “${vibe()}”`);
+
       const old = page.songs('Progressive Build')[1];
       const pick = await swapFirst(page, old);
       checkClass(page, servers);
@@ -129,6 +135,7 @@ export const pageTests = {
       assert(page.text('#saved').startsWith('Updated in Spotify: '), `not updated. The page says: ${page.text('#message-text')}`);
       assert(servers.playlists.length === 3, 'made another playlist');
       assert(same(servers.names(id), onShow) && onShow.includes(pick) && !onShow.includes(old), `showed ${onShow}, saved ${servers.names(id)}`);
+      assert(vibe() === 'calm', `saved the vibe “${vibe()}”`);
     });
   },
 
