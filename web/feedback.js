@@ -19,6 +19,7 @@ const RETRY = 'Here’s the screenshot.'; // the message that goes with a second
 const $ = (id) => document.getElementById(id);
 
 let about = () => '';
+let details = () => '';
 let endpoint = ENDPOINT;
 let threads = []; // her tickets as last read: [{ report, title, done, at, todo: { text, closes }, messages: [{ who, text, reply, shots: [picture id] }] }]
 const pictures = new Map(); // picture id -> its data URL, once loaded. One just sent is its own id.
@@ -201,7 +202,7 @@ function label() {
   $('chat-todo-text').textContent = todo ? unbroken(todo.text) : '';
   $('chat-todo-next').hidden = !todo?.closes;
   $('chat-state').textContent = thread?.done ? 'This one is marked done. Writing here opens it again.' : '';
-  $('chat-note').textContent = open ? 'Adds to this ticket.' : 'Your class setup is sent too.';
+  $('chat-note').textContent = `${open ? 'Adds to this ticket. ' : ''}Your setup, songs and latest steps on the page are sent too.`;
   $('chat-back').hidden = false;
 }
 
@@ -299,6 +300,15 @@ function dropShot() {
   $('chat-shot-add').focus();
 }
 
+/** The page's own record. A message is never held up by it. */
+function readDetails() {
+  try {
+    return details();
+  } catch (err) {
+    return `The page couldn’t describe itself: ${err.message}`;
+  }
+}
+
 async function send(e) {
   e.preventDefault();
   const box = $('chat-text');
@@ -312,7 +322,7 @@ async function send(e) {
   $('chat-status').textContent = 'Sending…';
   let problem = '';
   try {
-    const { status, ok, data } = await ask({ id: pending.id, text, ...(open ? { report: open } : { about: about() }), ...(shot && { screenshot: shot.slice(shot.indexOf(',') + 1) }) }, TIMEOUT_MS);
+    const { status, ok, data } = await ask({ id: pending.id, text, ...(open ? { report: open } : { about: about() }), details: readDetails(), ...(shot && { screenshot: shot.slice(shot.indexOf(',') + 1) }) }, TIMEOUT_MS);
     if (ok && data.ok) {
       const said = [{ who: 'me', text, shots: data.shot ? [shot] : [] }, { who: 'them', text: [data.say, data.question].filter(Boolean).join(' ') }];
       said.forEach(message);
@@ -354,9 +364,10 @@ async function send(e) {
   box.focus();
 }
 
-/** `describe` returns a few lines about what's on the page, sent along with a new report. */
-export function setUpFeedback(describe, address = ENDPOINT) {
+/** `describe` returns a few lines about what's on the page, sent along with a new report. `detail` returns the page's full record, sent with every message. */
+export function setUpFeedback(describe, detail, address = ENDPOINT) {
   about = describe;
+  details = detail;
   endpoint = address;
   localStorage.removeItem('pb.threads'); // the copies kept here before tickets could be read
   const box = $('chat-text');

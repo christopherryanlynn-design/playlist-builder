@@ -5,6 +5,7 @@ import * as spotify from './spotify.js';
 import { samplePlaylists } from './sample.js';
 import { ask, refreshFeedback, setUpFeedback } from './feedback.js';
 import { artistsFrom, findNew, Used } from './fresh.js';
+import { note, recent, watchPage } from './log.js';
 import { suggestSongs } from './songs.js';
 
 const MIN = 60_000;
@@ -154,6 +155,7 @@ function say(text, bad = false) {
   $('message-text').textContent = text;
   $('message').hidden = !text;
   $('message').classList.toggle('bad', bad);
+  if (text) note(`${bad ? 'Problem shown' : 'Message shown'}: ${text}`);
 }
 
 /** Runs a button's work once at a time and shows any failure in plain words. */
@@ -1642,6 +1644,7 @@ function renderResult() {
   const { plan, setup, fadeMs, ends, ok, totalMs, offMs, overflow, extra, extras } = state.result;
   const { opened } = state.result;
   $('result-title').textContent = `${clock(totalMs)}, ${opened && Math.abs(offMs) <= CLASS_TOLERANCE_MS ? 'as long as it was' : offBy(offMs)}`;
+  note(`Class on show: ${$('result-title').textContent}, ${showSongs(plan.flat().length)}`);
   $('result-title').classList.toggle('off', Math.abs(offMs) > CLASS_TOLERANCE_MS);
   $('result-note').textContent = ok ? (opened ? 'Swaps keep class, and each section, about as long as they were.' : 'Section changes fall on the song change closest to your plan.') : `This is the closest fit. ${missAdvice()}`;
 
@@ -1800,7 +1803,7 @@ function renderRules() {
   $('rules-prompt').textContent = state.asked;
 }
 
-/** What's on the page, for a feedback report. Section names and times, never playlists or songs. */
+/** What's on the page, for a feedback report. The server's AI model reads this, so it has section names and times, never playlists or songs: those go in describeDetails. */
 function describePage() {
   const { result } = state;
   const lines = [
@@ -1815,6 +1818,34 @@ function describePage() {
   if (!$('message').hidden) lines.push(`Message showing: ${$('message-text').textContent}`);
   lines.push(`Window: ${innerWidth}×${innerHeight}`, `Browser: ${navigator.userAgent}`);
   return lines.join('\n');
+}
+const DETAILS_MOST = 12_000; // characters; the server takes a little more
+/** The setup, the songs on show and the latest steps, by name. The server puts these on the ticket and never shows its AI model. */
+function describeDetails() {
+  const { sections, exit, extra, result, mix } = state;
+  const playlist = (id) => (known(id) ? listName(state.playlists.find((p) => p.id === id)) : '');
+  const song = (t) => `${t.name} · ${t.artist} · ${clock(t.durationMs)}`;
+  const from = (s) => (hasLike(s) ? `radio, songs like “${s.like.trim()}”` : playlist(s.playlist) ? `playlist “${playlist(s.playlist)}”` : 'same as others');
+  const lines = ['SETUP', `${typeName()}, ${classMinutes()} min, ${spotifyFade()}`,
+    ...sections.map((s, i) => `${i + 1}. ${labelOf(s)}: ${sectionTime(s)}, ${from(s)}${vibeOf(s) ? `, vibe “${vibeOf(s)}”` : ''}`),
+    `Exit song: ${$('overflow').checked ? playlist(exit.playlist) || 'from the last section' : 'off'}`,
+    `Extra songs: ${extra.on ? `${extra.songs}, ${playlist(extra.playlist) || 'from the sections'}` : 'off'}`,
+    `Don’t repeat: ${oldPlaylists().filter(isTicked).map(listName).join(', ') || 'nothing ticked'}`];
+  if (result) {
+    const group = (name, tracks) => (tracks.length ? [name, ...tracks.map((t) => `  ${song(t)}${isLocked(t) ? ' · locked' : ''}`)] : []);
+    const pool = new Map(result.setup.flatMap((s) => s.pool).map((t) => [t.uri, t.name]));
+    const swapped = [...state.removed].map((uri) => pool.get(uri)).filter(Boolean);
+    lines.push('', `CLASS: ${clock(result.totalMs)}, ${offBy(result.offMs)}`,
+      ...result.plan.flatMap((tracks, i) => group(result.setup[i].name, tracks)),
+      ...group('Exit song', result.overflow), ...group('Extra songs', result.extras.map((e) => e.track)));
+    if (swapped.length) lines.push(`Swapped out: ${swapped.join(', ')}`);
+  }
+  if (!$('mix').hidden && mix.tracks.length) {
+    const { times } = mixTimes();
+    lines.push('', `MIXED PLAYLIST: ${playlist(mix.id)}`, ...mix.tracks.map((t) => `  ${song(t)} · ${times[t.uri] ? `plays ${clock(times[t.uri].ms)}` : 'no time yet'}`));
+  }
+  const page = lines.join('\n').slice(0, DETAILS_MOST - 2000); // the steps always get some room
+  return `${page}\n\nLATEST STEPS\n${recent(DETAILS_MOST - page.length - 20)}`;
 }
 const spotifyFade = () => (fadeSeconds() ? `${fadeSeconds()} second crossfade` : 'no crossfade');
 
@@ -2001,7 +2032,8 @@ $('save').onsubmit = (e) => {
 };
 $('save-new').onclick = () => { if ($('save').reportValidity()) busy($('save-new'), 'Saving…', () => save(true)).then(renderStale); };
 
-setUpFeedback(describePage);
+setUpFeedback(describePage, describeDetails);
+watchPage('#chat, #chat-open, #shot-big');
 
 async function start() {
   const fade = document.querySelector(`input[name=fade][value="${Number(localStorage.getItem('pb.fade'))}"]`);
