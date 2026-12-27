@@ -58,7 +58,11 @@ It opens at http://127.0.0.1:8888/. That exact address is registered with Spotif
 
 ## Tests
 
-With the app running, open http://127.0.0.1:8888/tests.html.
+Run `python3 test.py` (`py test.py` on Windows). It opens the tests in a hidden Chrome, Edge or Chromium, lists any that fail, and stops. It needs nothing installed besides Python and one of those browsers, and the app can stay open. Add `--all` to list every test.
+
+To see them in a browser instead, open http://127.0.0.1:8888/tests.html with the app running.
+
+GitHub runs them on every pull request, and again before a push to `main` is published. If one fails, the live site stays as it was.
 
 ## Files
 
@@ -76,6 +80,7 @@ With the app running, open http://127.0.0.1:8888/tests.html.
 | `web/screenshot.js` | Draws a picture of the page for a feedback message. |
 | `web/sample.js` | Made-up songs for trying it without an account. |
 | `serve.py` | Local web server, reachable only from this computer. |
+| `test.py` | Runs the tests in a hidden browser. |
 
 ## Design help
 
