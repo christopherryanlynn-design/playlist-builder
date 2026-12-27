@@ -68,11 +68,11 @@ def find_browser():
     return next((p for p in places if os.path.isfile(p)), None)
 
 
-def run(browser):
+def run(browser, handler=TestHandler):
     """The tests' results, or a sentence saying why there are none."""
     results = queue.Queue()
     # Any free port, so the app can stay open meanwhile.
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(TestHandler, directory=str(WEB), results=results))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(handler, directory=str(WEB), results=results))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     profile = tempfile.mkdtemp(prefix="playlist-tests-")
     command = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",

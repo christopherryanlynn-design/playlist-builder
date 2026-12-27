@@ -76,6 +76,18 @@ To see them in a browser instead, open http://127.0.0.1:8888/tests.html with the
 
 GitHub runs them on every pull request, and again before a push to `main` is published. If one fails, the live site stays as it was.
 
+## Roll back a release
+
+To put the page back as it was before a release, undo that release's merge and push to `main`: `git revert -m 1 <merge commit>`. The tests run and the earlier page is published. Browsers can hold the old files for about 10 minutes.
+
+That doesn't touch what's saved in each browser, so the earlier page has to be able to read whatever the newer one saved. `python3 rollback.py` checks that it can: it goes from the released page to the one here and back, with a full setup and made-up songs. It exits 1 if anything would be lost. `RELEASE` in it is the release to go back to.
+
+Before a big release:
+
+1. Run `python3 rollback.py`.
+2. On each device that's used, open **Use this setup on another device** and press **Save setup to a file**. Loading that file puts the setup back as it was that day. It doesn't hold a class that isn't saved to Spotify yet.
+3. Merge the release by itself, so undoing it undoes nothing else.
+
 ## Files
 
 | File | What it does |
@@ -97,10 +109,11 @@ GitHub runs them on every pull request, and again before a push to `main` is pub
 | `web/sample.js` | Made-up songs for trying it without an account. |
 | `serve.py` | Local web server, reachable only from this computer. |
 | `test.py` | Runs the tests in a hidden browser. |
+| `rollback.py`, `rollback/` | Checks that the released page can be put back without losing a saved setup. |
 
 ## Design help
 
-[Impeccable](https://impeccable.style) 4.13.21 (Apache 2.0) is a design skill for Claude Code, in `.claude/skills/impeccable` and `.claude/agents`. It isn't part of the app or the live site. In Claude Code, type `/impeccable critique` or `/impeccable audit` and the part of the page to look at. Its automatic check after each edit isn't installed. Its telemetry is off, in `.impeccable/config.json`. To update it, run `npx impeccable update`.
+[Impeccable](https://impeccable.style) 4.13.21 (Apache 2.0) is a design skill for Claude Code, in `.claude/skills/impeccable` and `.claude/agents`. It isn't part of the app or the live site. In Claude Code, type `/impeccable critique` or `/impeccable audit` and the part of the page to look at. Its automatic check after each edit isn't installed. Its telemetry is off, in `.impeccable/config.json`. To update it, run `npx impeccable update`. It reads [PRODUCT.md](PRODUCT.md), which says who the app is for and what design work must keep.
 
 ## Feedback window
 
