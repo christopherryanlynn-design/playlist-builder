@@ -123,6 +123,33 @@ export const pageTests = {
     });
   },
 
+  async 'page: a swap for a mixed class is never a song used before'() {
+    await withPage(async (page, servers) => {
+      // Everything her setup picks from has been used in Signature 3, except three songs.
+      const fresh = ['Steady Flow Song 7', 'Final Push Song 9', 'Feet in Straps Song 11'].map((name) => servers.songNamed(name).uri);
+      const mixed = servers.playlist('all').uris.slice(20, 36);
+      servers.playlist('old').uris = servers.playlist('all').uris.filter((uri) => !fresh.includes(uri));
+      servers.playlists.push({ id: 'mixed', name: 'Tuesday mix', uris: mixed });
+      await page.open();
+      await page.press('#sections li input[value="playlist"]');
+      page.choose('[aria-label="Playlist for Breathwork"]', 'all');
+      await page.press('#mix-open');
+      page.choose('#mix-list', 'mixed');
+      await page.until(() => page.shows('#mix-songs input'), 'the mixed playlist never loaded');
+      for (const [i, box] of page.all('#mix-songs input').slice(0, 4).entries()) {
+        const ms = servers.songNamed(servers.names('mixed')[i]).duration_ms - 25_000;
+        box.value = `${Math.floor(ms / 60_000)}:${String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}`;
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+        box.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      await page.press('#mix-fix');
+      const offered = page.all('#mix-swaps .song a').map((a) => a.textContent);
+      assert(offered.length, `no swaps offered: ${page.text('#mix-fix-status')}`);
+      const used = offered.filter((name) => !fresh.includes(servers.songNamed(name).uri));
+      assert(!used.length, `offered ${used}`);
+    });
+  },
+
   async 'page: edit a class saved earlier and update the same playlist'() {
     await withPage(async (page, servers) => {
       await buildFromPlaylist(page, servers);
