@@ -93,8 +93,9 @@ summary { min-height: 44px; padding: 10px 0; color: var(--strong); font-weight: 
 #message { display: flex; align-items: center; gap: 10px; margin: 16px 16px 0; padding: 6px 6px 6px 16px; border-radius: 16px; background: var(--card); }
 #message p { flex: 1; overflow-wrap: anywhere; }
 .wide #message { margin-inline: 24px; }
+.wide #message.bad { top: calc(var(--bar) + 8px); }
 /* A problem floats at the top of the screen, over everything, centred on the page beside the pinned rail. */
-#message.bad { position: fixed; z-index: 7; top: calc(12px + env(safe-area-inset-top)); left: calc((100vw - var(--rail)) / 2); transform: translateX(-50%); width: min(688px, calc(100vw - var(--rail) - 32px)); max-height: 40dvh; overflow-y: auto; margin: 0; border: 2px solid var(--warn); box-shadow: var(--float); }
+#message.bad { position: fixed; z-index: 7; top: calc(126px + env(safe-area-inset-top)); left: calc((100vw - var(--rail)) / 2); transform: translateX(-50%); width: min(688px, calc(100vw - var(--rail) - 32px)); max-height: 40dvh; overflow-y: auto; margin: 0; border: 2px solid var(--warn); box-shadow: var(--float); }
 #sum.bad, #message.bad, .off { color: var(--warn); font-weight: 600; }
 
 /* ---- Welcome ---- */
@@ -403,6 +404,7 @@ body:not(.wide) #mix-songs li { grid-template-columns: 48px minmax(0, 1fr) auto;
   html { scroll-padding: 16px 0 90px; }
   body:not(.wide) :is(.bar, #steps, #score, #mix-sum) { position: static; }
   body:not(.wide) .bar { position: relative; }
+  body:not(.wide) #message.bad { top: 8px; }
   body:not(.wide) #foot .row { flex-flow: row-reverse nowrap; }
   body:not(.wide) #foot .primary { flex: 1; width: auto; }
   .wide #score { position: static; }

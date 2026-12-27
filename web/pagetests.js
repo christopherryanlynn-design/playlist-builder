@@ -105,6 +105,22 @@ export const pageTests = {
     });
   },
 
+  async 'page: another class can’t be put on show while one is being saved'() {
+    await withPage(async (page, servers) => {
+      await buildFromPlaylist(page, servers);
+      const first = page.songs();
+      await page.press('#build');
+      const second = page.songs();
+      page.find('#save-go').click();
+      const open = ['#undo', '#build', '#again', '#type'].filter((b) => !page.find(b).disabled);
+      assert(!open.length, `can still be used: ${open}`);
+      await page.until(() => !page.find('#save-go').disabled, 'never saved');
+      assert(same(servers.names(servers.playlists.at(-1).id), second), 'saved other songs');
+      await page.press('#undo');
+      assert(same(page.songs(), first) && page.text('#save-go') === 'Save to Spotify', `the class before it would replace the one saved: ${page.text('#save-go')}`);
+    });
+  },
+
   async 'page: edit a class saved earlier and update the same playlist'() {
     await withPage(async (page, servers) => {
       await buildFromPlaylist(page, servers);

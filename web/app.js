@@ -36,6 +36,7 @@ const $ = (id) => document.getElementById(id);
 
 const state = {
   sample: false,
+  forgot: {}, // class type -> the learned songs she had it forget, for Undo until a reload
   playlists: [],
   types: TYPES,
   type: SIGNATURE,
@@ -207,9 +208,13 @@ function show(view) {
 // With room, setup and class sit side by side. Without it, they're two steps, and the tabs or the main button move between them.
 
 const SCREENS = ['class', 'past', 'mix'];
+const scrolled = {}; // how far down each screen, and each step of a class, was left
+const place = () => { const { view, step } = document.body.dataset; return view === 'class' ? step : view; };
 function showScreen(name) {
   closeMenu();
   if (name !== 'mix') stopWatching();
+  const changed = document.body.dataset.view !== name;
+  if (changed) scrolled[place()] = scrollY;
   document.body.dataset.view = name;
   for (const s of SCREENS) {
     $(`${s}-screen`).hidden = s !== name;
@@ -220,16 +225,18 @@ function showScreen(name) {
   $('went').hidden = name !== 'past' || state.sample;
   $('mix').hidden = name !== 'mix';
   $('steps').hidden = name !== 'class' || $('builder').hidden;
+  if (changed) scrollTo(0, scrolled[place()] ?? 0);
 }
 const isWide = () => document.body.classList.contains('wide');
-const scrolled = { setup: 0, class: 0 }; // how far down each step was left
 /** Opens Setup or Class on a small screen. `top` starts it from the top instead of where it was left. */
 function showStep(step, top = false) {
   const was = document.body.dataset.step;
-  if (was !== step && !isWide()) scrolled[was] = scrollY;
+  const here = document.body.dataset.view === 'class' && !isWide();
+  if (was !== step && here) scrolled[was] = scrollY;
+  if (top && !isWide()) scrolled[step] = 0;
   document.body.dataset.step = step;
   for (const s of ['setup', 'class']) $(`step-${s}`).setAttribute('aria-pressed', s === step);
-  if (!isWide() && (top || was !== step)) scrollTo(0, top ? 0 : scrolled[step]);
+  if (here && (top || was !== step)) scrollTo(0, scrolled[step] ?? 0);
 }
 function closeMenu() {
   $('screens').classList.remove('open');
@@ -502,6 +509,7 @@ function openSection(section, open = true) {
   const row = sectionRow(state.sections.indexOf(section));
   row.querySelector('.more').hidden = !open;
   row.querySelector('.edit').setAttribute('aria-expanded', open);
+  row.querySelector('.vibe').showSaved();
   renderSources();
   return row;
 }
@@ -597,10 +605,11 @@ function renderSections() {
       saveVibe.hidden = !now || same;
       useVibe.hidden = !savedVibe || same;
       forgetVibe.hidden = !savedVibe || Boolean(now);
-      savedRow.hidden = state.sample || (!now && !savedVibe) || (!edited && (same || !savedVibe));
+      savedRow.hidden = state.sample || (!now && !savedVibe) || (!edited && (same || !savedVibe) && !openSections.has(section.id));
     };
     showSaved();
     const vibeRow = el('div', { className: 'vibe' }, vibe, savedRow);
+    vibeRow.showSaved = showSaved;
     const pickSong = (text) => { section.like = text; remember(); renderSources(); };
     const songRow = el('div', { className: 'like' },
       el('label', {}, 'Songs like ', song),
@@ -735,7 +744,11 @@ function closeRadio() {
 }
 
 /** Back to the section that was waiting: the message at the top may be off the screen. */
-const showSection = (section) => openSection(section).querySelector('select').focus();
+/** For work that ends by itself, so it leaves her on another screen if she's gone to one. */
+const showSection = (section) => {
+  if (document.body.dataset.view === 'class') openSection(section).querySelector('select').focus();
+  else openSections.add(section.id);
+};
 
 let looking = null;
 /** Looks for a playlist made since the list was last read, and gives it to the waiting section. */
@@ -803,7 +816,8 @@ function openPast() {
   $('past-title').textContent = state.sample ? 'Copy or edit a past class' : `Copy or edit a past ${typeName()} class`;
   showScreen('past');
   renderCounted();
-  renderPast();
+  if (known(past.id) && !pastTracks().length) choosePast(past.id); // saving a class drops its songs, so they're read again
+  else renderPast();
 }
 
 async function choosePast(id) {
@@ -932,7 +946,8 @@ async function editPast() {
       const found = await findNew(wanted, new Used([...old.flatMap((c) => c.tracks), ...tracks]), searchNew, { onSection: (i) => status(`Finding songs to swap into ${labelOf(main[i].section)}…`) });
       found.forEach((f, i) => { own[i] = f.pool; });
     }
-    if (state.sections !== sections || past.id !== id) return; // something else was opened meanwhile
+    await saving;
+    if (state.sections !== sections || past.id !== id || document.body.dataset.view !== 'past') return; // something else was opened meanwhile
     const pools = fillPools(own);
     const setup = main.map(({ section, songs }, i) => ({
       id: section.id, name: labelOf(section), picks: new Map(), vibe: state.marks[id]?.vibes?.[section.id] ?? '',
@@ -1049,6 +1064,8 @@ function openMix() {
 async function chooseMix(id) {
   const { mix } = state;
   stopWatching();
+  const order = (tracks) => tracks.map((t) => t.uri).join();
+  const undoable = mix.id === id && !$('mix-undo').hidden && order(mix.tracks); // a swap can be undone while it's still how she left it
   mix.id = id;
   mix.tracks = [];
   $('mix-undo').hidden = true;
@@ -1061,6 +1078,7 @@ async function chooseMix(id) {
     if (state.mix !== mix || mix.id !== id) return; // another playlist was chosen meanwhile
     mix.tracks = tracks;
     renderMix();
+    if (undoable) $('mix-undo').hidden = order(tracks) !== undoable;
     if (!tracks.length) $('mix-status').textContent = 'This playlist has no songs that can be timed.';
   } catch (err) {
     if (state.mix === mix && mix.id === id) $('mix-status').textContent = err instanceof TypeError ? "Couldn't reach Spotify. Check your internet connection and reload the songs." : err.message;
@@ -1432,7 +1450,8 @@ function showResult() {
   Promise.allSettled($('timeline').getAnimations({ subtree: true }).map((a) => a.finished)).then(() => $('result').classList.remove('arrive'));
   showStep('class', true);
   $('class').scrollTop = 0;
-  $('result-title').focus({ preventScroll: true });
+  if (document.body.dataset.view === 'class') $('result-title').focus({ preventScroll: true });
+  else say('Your class is built. It’s in Build a class.');
 }
 
 /** The songs she locked in the class on show, until it's saved: songs aren't repeated, so a saved class keeps its own. One a section is set to end on comes from the setup instead. */
@@ -1481,6 +1500,7 @@ async function build(found = new Map(), { asked = '', picks = new Map(), allNew 
   exit.song = ownExit ? exit.pool.find((t) => t.uri === state.exit.song) : undefined;
   const extra = { songs: state.extra.on ? state.extra.songs : 0 };
   if (!allNew && extra.songs && known(state.extra.playlist)) extra.pool = cleanOf(await tracksFor(state.extra.playlist));
+  await saving;
   if (state.sections !== sections) return; // another class type was opened meanwhile
   const pinned = [...setup.map((s) => s.last), exit.song].filter(Boolean);
   const twice = pinned.find((t, i) => pinned.findIndex((o) => o.uri === t.uri) < i);
@@ -1849,6 +1869,7 @@ function swap(sectionIndex, trackIndex, choice) {
 }
 
 function learnIdea(id, kind, { song, artist }) {
+  delete state.forgot[state.type]; // undoing would lose this one
   const mine = (state.learned[id] ??= { suited: [], swapped: [] });
   for (const k of ['suited', 'swapped']) mine[k] = mine[k].filter((x) => x.song !== song || x.artist !== artist);
   mine[kind] = [{ song, artist }, ...mine[kind]].slice(0, LEARN_MOST);
@@ -1866,6 +1887,7 @@ function learn({ plan, setup }) {
   for (const [uri, id] of state.swapped) note(id, 'swapped', uri);
   plan.forEach((tracks, i) => tracks.forEach((t) => note(setup[i].id, 'suited', t.uri)));
   localStorage.setItem(keyFor('pb.learned'), JSON.stringify(state.learned));
+  renderRules();
 }
 
 /** Moves a song one place within its section. The same songs, so class is exactly as long. */
@@ -2025,7 +2047,7 @@ function renderResult() {
   $('tracks').replaceChildren(...groups);
   fitNames();
   const saveButton = $('save-go');
-  saveButton.disabled = state.sample || !totalMs;
+  saveButton.disabled = state.sample || !totalMs || Boolean(saving);
   saveButton.title = state.sample ? 'Sign in with Spotify to save' : '';
   $('save-new').disabled = saveButton.disabled;
   $('undo').hidden = !state.undo.length;
@@ -2060,6 +2082,18 @@ function goToSection(i) {
   const head = $('tracks').children[i].querySelector('h3');
   head.closest('.group').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   head.focus({ preventScroll: true });
+}
+
+let saving = null; // while a class is being saved. A build or a class being opened waits for it
+/** Saves, with nothing that would put another class on show to be pressed meanwhile, or that one would be tied to this one's playlist. */
+async function startSave(button, asNew) {
+  const others = ['save-go', 'save-new', 'undo', 'again', 'build', 'stale-build', 'fresh-build', 'type', 'type-add', 'type-remove', 'carry-load', 'account'].map($).filter((b) => b !== button && !b.disabled);
+  for (const b of others) b.disabled = true;
+  saving = busy(button, 'Saving…', () => save(asNew));
+  await saving;
+  saving = null;
+  for (const b of others) b.disabled = false;
+  renderStale();
 }
 
 /** Updates the playlist the class came from, or makes a new one. */
@@ -2166,9 +2200,8 @@ function renderRules() {
   ]);
 
   const learned = sections.filter((s) => state.learned[s.id]);
-  if (learned.length) state.forgot = null; // something new was learned since
-  $('rules-learned').hidden = !learned.length && !state.forgot;
-  $('learned-forget').textContent = state.forgot ? 'Forgotten. Undo' : 'Forget these';
+  $('rules-learned').hidden = !learned.length && !forgotten();
+  $('learned-forget').textContent = forgotten() ? 'Forgotten. Undo' : 'Forget these';
   const list = (songs) => songs.map((x) => `${x.song} by ${x.artist}`).join(', ');
   fill('rules-suited', learned.map((s) => {
     const { suited, swapped } = state.learned[s.id];
@@ -2253,6 +2286,7 @@ async function openBuilder(sample) {
   if (sample) say('These are made-up songs, so nothing can be saved or played.');
 }
 
+const forgotten = () => (state.sample ? undefined : state.forgot[state.type]);
 const typeName = () => state.types.find((t) => t.id === state.type).name;
 
 /** Shows the setup kept for this class type. */
@@ -2279,6 +2313,7 @@ function openSetup() {
   $('fresh').hidden = true;
   $('length').value = (!sample && Number(readSetup('pb.length'))) || 50;
   openSections.clear();
+  showStep('setup', true);
   showResultBox(false);
   state.asked = '';
   closeRadio();
@@ -2398,7 +2433,7 @@ async function loadFile(file) {
   const when = Number.isNaN(at.getTime()) ? '' : ` from ${at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
   if (!confirm(`Replace every class type and setup in this browser with the file’s${when}? Any class you haven’t saved to Spotify goes too. This can’t be undone.`)) return;
   clearTimeout(draftTimer);
-  state.forgot = null;
+  state.forgot = {};
   state.result = null; // or the class on show would be kept in the new setup
   showResultBox(false);
   replaceSetup(localStorage, setup);
@@ -2437,6 +2472,7 @@ function removeType() {
   const name = typeName();
   if (!confirm(`Remove ${name} and its setup? This can’t be undone. Your Spotify playlists aren’t affected.`)) return;
   for (const key of ['pb.class', 'pb.exit', 'pb.extra', 'pb.length', 'pb.past', 'pb.fresh', 'pb.learned', 'pb.marks', 'pb.went', 'pb.draft']) localStorage.removeItem(keyFor(key));
+  delete state.forgot[state.type];
   state.types = state.types.filter((t) => t.id !== state.type);
   state.result = null; // or it would be kept again
   openType(SIGNATURE);
@@ -2551,12 +2587,12 @@ $('build').onclick = () => busy($('build'), 'Building…', buildClass);
 $('stale-build').onclick = () => busy($('stale-build'), 'Building…', () => (state.result?.allNew ? buildFresh(false) : buildClass()));
 $('rules').ontoggle = renderRules;
 $('learned-forget').onclick = () => {
-  if (state.forgot) {
-    state.learned = state.forgot;
-    state.forgot = null;
+  if (forgotten()) {
+    state.learned = forgotten();
+    delete state.forgot[state.type];
     localStorage.setItem(keyFor('pb.learned'), JSON.stringify(state.learned));
   } else {
-    state.forgot = state.learned;
+    state.forgot[state.type] = state.learned;
     state.learned = {};
     localStorage.removeItem(keyFor('pb.learned'));
   }
@@ -2585,9 +2621,9 @@ $('tracks').addEventListener('keydown', (e) => {
 $('save').onsubmit = (e) => {
   e.preventDefault();
   if (state.editing?.partial) return;
-  busy($('save-go'), 'Saving…', () => save(false)).then(renderStale);
+  startSave($('save-go'), false);
 };
-$('save-new').onclick = () => { if ($('save').reportValidity()) busy($('save-new'), 'Saving…', () => save(true)).then(renderStale); };
+$('save-new').onclick = () => { if ($('save').reportValidity()) startSave($('save-new'), true); };
 
 setUpFeedback(describePage, describeDetails);
 watchPage('#chat, #chat-open, #shot-big');

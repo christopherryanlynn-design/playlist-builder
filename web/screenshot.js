@@ -46,6 +46,15 @@ function copyScrolling(from, to) {
   });
 }
 
+/** Beside the setup, the class scrolls in its own panel. The copy shows all of it, so this returns how tall the page has to be. */
+function showWhole(from, to) {
+  const panel = from.querySelector('#class');
+  if (!panel?.clientHeight || getComputedStyle(panel).overflowY !== 'auto') return 0;
+  Object.assign(to.querySelector('#class').style, { position: 'static', height: 'auto', overflow: 'visible' });
+  const top = panel.parentElement.getBoundingClientRect().top - from.getBoundingClientRect().top;
+  return top + parseFloat(getComputedStyle(panel.parentElement).paddingTop) + panel.scrollHeight + 24;
+}
+
 /** The page as it is now, without anything matching `leaveOut`. Rejects in browsers that can't draw one. */
 export async function pictureOfPage(leaveOut) {
   const { body } = document;
@@ -53,8 +62,9 @@ export async function pictureOfPage(leaveOut) {
   copyValues(body, copy);
   copyScrolling(body, copy);
   copy.querySelectorAll(`script, ${leaveOut}`).forEach((e) => e.remove());
+  copy.querySelectorAll('.arrive').forEach((e) => e.classList.remove('arrive')); // or it'd be drawn before it arrives
   const width = document.documentElement.clientWidth;
-  const height = Math.ceil(body.getBoundingClientRect().height);
+  const height = Math.ceil(Math.max(body.getBoundingClientRect().height, showWhole(body, copy)));
   const style = document.createElement('style');
   style.textContent = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText)).join('\n');
   const text = new XMLSerializer();
