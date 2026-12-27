@@ -1,0 +1,15 @@
+name: Tests
+on:
+  pull_request:
+  workflow_call: # pages.yml runs these before it publishes
+permissions:
+  contents: read
+jobs:
+  tests:
+    # Always GitHub's own machines, which are free here. The repo is public, so a stranger's
+    # pull request could run its code on a machine of ours.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 test.py --all

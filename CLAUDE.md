@@ -23,8 +23,9 @@ commits or pull requests.
 [README.md](README.md) says what the app does, what each file is for, and how
 to run and test it. Keep it current when those change.
 
-- Run it without opening a browser: `python3 serve.py --no-browser`. Then load
-  http://127.0.0.1:8888/tests.html, in headless Chromium if there's no screen.
+- Run the tests with `python3 test.py` before every push. It exits 1 if any fail.
+- Run the app without opening a browser: `python3 serve.py --no-browser`, at
+  http://127.0.0.1:8888/.
 - When a feedback ticket can't close until the person who sent it does something,
   add a comment to it starting `Your turn:`, saying in a sentence or two what to
   do and what closes it. The Feedback window shows it to them. A working note
