@@ -71,6 +71,20 @@ export const pageTests = {
     });
   },
 
+  async 'page: the timeline names each section and when it starts, and the exit song has no section’s colour'() {
+    await withPage(async (page, servers) => {
+      await buildFromPlaylist(page, servers);
+      const all = (selector) => [...page.find('body').querySelectorAll(selector)];
+      const groups = all('#tracks .group').slice(0, SECTIONS.length);
+      const key = all('#timeline-key > div').map((row) => [...row.children].map((part) => part.textContent).join(' '));
+      const expected = SECTIONS.map((name, i) => `${i + 1} ${name} ${groups[i].querySelector('.time').textContent}`);
+      assert(same(key, expected), `says ${key}, not ${expected}`);
+      const colorOf = (group) => group.style.getPropertyValue('--c');
+      const exit = all('#tracks .group').find((group) => group.querySelector('h3').textContent.startsWith('Exit song'));
+      assert(!groups.map(colorOf).includes(colorOf(exit)), `the exit song has a section’s colour, ${colorOf(exit)}`);
+    });
+  },
+
   async 'page: swap a song, then undo it'() {
     await withPage(async (page, servers) => {
       await buildFromPlaylist(page, servers);

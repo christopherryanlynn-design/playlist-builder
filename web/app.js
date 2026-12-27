@@ -142,6 +142,7 @@ const offBy = (ms) => {
 };
 const today = () => new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const color = (i) => `var(--s${i % 6})`;
+const NOT_A_SECTION = 'var(--soft)'; // grey, for the exit and extra songs, so they never look like part of a section
 /** A section's number, so colour is never the only thing that tells sections apart. */
 const numberTag = (i) => el('span', { className: 'number', textContent: i + 1, ariaHidden: 'true' });
 
@@ -733,7 +734,7 @@ function renderPast() {
     select.value = past.starts.has(i) ? rankAt(i) : '';
     const inside = past.starts.has(i) ? rankAt(i) : above;
     const row = songRow(track, at, select);
-    row.style.setProperty('--c', inside < 0 ? 'transparent' : color(inside));
+    row.style.setProperty('--c', inside < 0 ? 'transparent' : AFTER[order[inside]] ? NOT_A_SECTION : color(inside));
     row.classList.toggle('starts', past.starts.has(i));
     row.querySelector('.song').title = `${track.name}, ${track.artist}`; // long ones are cut short in columns
     at += track.durationMs;
@@ -1806,7 +1807,7 @@ function overflowGroup(tracks, at) {
     return songRow(track, start, el('button', { className: 'swap-only', textContent: 'Swap', ariaLabel: `Swap ${track.name}`, onclick: () => swapOverflow(track) }));
   });
   const note = tracks.length ? 'starts as class ends' : 'no unused songs left in its playlist: add a few and build again';
-  return el('div', { className: 'group', style: { '--c': color(state.result.setup.length) } },
+  return el('div', { className: 'group', style: { '--c': NOT_A_SECTION } },
     el('h3', {}, 'Exit song', el('small', { className: tracks.length ? '' : 'off', textContent: note })),
     el('ul', {}, ...rows));
 }
@@ -1818,7 +1819,7 @@ function extrasGroup(extras) {
     return row;
   });
   const short = extras.length < state.result.extra.songs;
-  return el('div', { className: 'group', style: { '--c': 'var(--soft)' } },
+  return el('div', { className: 'group', style: { '--c': NOT_A_SECTION } },
     el('h3', {}, 'Extra songs', el('small', { className: short ? 'off' : '', textContent: short ? `only ${showSongs(extras.length)} left to use` : 'in case a section needs one more' })),
     el('ul', {}, ...rows));
 }
@@ -1863,9 +1864,11 @@ function renderResult() {
 
   let at = 0;
   const bars = [];
+  const key = [];
   const groups = plan.map((tracks, i) => {
     const off = !ends[i].ok || !tracks.length;
     const songBars = [];
+    const from = at;
     const rows = tracks.flatMap((track, j) => {
       const start = at;
       at += track.durationMs - fadeMs;
@@ -1884,7 +1887,10 @@ function renderResult() {
         className: 'move', textContent: arrow, title: `Move ${where}`, ariaLabel: `Move ${track.name} ${where}`, disabled: !tracks[j + by], dataset: { move: track.uri, by }, onclick: () => move(i, j, by) }));
       return [songRow(track, start, el('span', { className: 'actions' }, ...moves, lock, change)), ...(choosing ? [optionsRow(track, i, j)] : [])];
     });
-    if (tracks.length) bars.push(el('div', { style: { '--c': color(i), 'flex-grow': add(tracks.map((t) => t.durationMs)) } }, el('div', {}, ...songBars), numberTag(i)));
+    if (tracks.length) {
+      bars.push(el('div', { style: { '--c': color(i), 'flex-grow': add(tracks.map((t) => t.durationMs)) } }, el('div', {}, ...songBars), numberTag(i)));
+      key.push(el('div', { style: { '--c': color(i) } }, numberTag(i), el('span', { className: 'name', textContent: setup[i].name }), el('span', { className: 'time', textContent: clock(from) })));
+    }
     return el('div', { className: 'group', style: { '--c': color(i) } },
       el('h3', {}, el('span', {}, numberTag(i), setup[i].name), el('small', { className: off ? 'off' : '', textContent: tracks.length ? sectionNote(ends[i], setup[i], tracks) : 'no songs available' })),
       el('ul', {}, ...rows));
@@ -1892,6 +1898,7 @@ function renderResult() {
   if (hasExit() && totalMs) groups.push(overflowGroup(overflow, totalMs - fadeMs));
   if (extra.songs && totalMs) groups.push(extrasGroup(extras));
   $('timeline').replaceChildren(...bars);
+  $('timeline-key').replaceChildren(...key);
   $('tracks').replaceChildren(...groups);
   const saveButton = $('save-go');
   saveButton.disabled = state.sample || !totalMs;
