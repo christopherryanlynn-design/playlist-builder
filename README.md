@@ -18,7 +18,7 @@ Each **class type** (Signature, Reset, Sculpt, or one you add) keeps its own len
 
 **Extra songs** go after the exit song, in case a section needs one more. They come from the sections' songs or a playlist you choose, and never repeat a song from the class.
 
-**Sections are numbered** in the setup, the timeline and the class, so colour is never the only way to tell them apart. The six section colours avoid red and green.
+**Sections are numbered** in the setup, the timeline and the class, so colour is never the only way to tell them apart. Under the timeline, each is listed with its name and when it starts. The six section colours avoid red and green. The exit and extra songs are grey, because they aren’t part of a section.
 
 **If you change the setup after building**, the class says so and offers **Build again**, and the save button reads **Save the older class**. Changing the setup back clears it. **Swap** lists songs to use instead, a few at a time, with the ones that leave the rest of class alone first; each opens in Spotify, so you can hear it. **Pick for me** chooses one. Swap says whether other songs had to change to keep the timing, and marks the ones it brought in **New**.
 
