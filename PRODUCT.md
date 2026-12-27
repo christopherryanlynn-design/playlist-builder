@@ -48,10 +48,11 @@ None. The name, wording and colours can all change (confirmed 2026-12-27). There
 ## Product Principles
 
 1. The timing can be trusted. Say how close class is, and say plainly when a time is an estimate.
-2. The instructor has the last word. Locks, order and typed times survive whatever the app does next.
-3. It works the first time, and she can recover without help.
-4. Computer and phone are equals.
-5. Say what happened and why, in plain words, where she is looking.
+2. Each section's vibe makes the class. Getting the feel right section by section is as crucial as the timing, so vibe is a main choice in every section, never an extra.
+3. The instructor has the last word. Locks, order and typed times survive whatever the app does next.
+4. It works the first time, and she can recover without help.
+5. Computer and phone are equals.
+6. Say what happened and why, in plain words, where she is looking.
 
 ## Accessibility & Inclusion
 
