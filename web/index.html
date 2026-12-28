@@ -12,7 +12,10 @@
 <body>
   <header>
     <h1>Playlist Builder</h1>
-    <button id="account" class="quiet" hidden>Sign out</button>
+    <div class="row">
+      <button id="chat-open" class="quiet" hidden>Feedback</button>
+      <button id="account" class="quiet" hidden>Sign out</button>
+    </div>
   </header>
 
   <div id="message" hidden>
@@ -30,38 +33,36 @@
   </main>
 
   <main id="builder" hidden>
-    <section id="types" aria-labelledby="type-title">
-      <h2 id="type-title">Class type</h2>
+    <section id="class" aria-label="Class">
       <div class="row">
-        <select id="type" aria-labelledby="type-title"></select>
-        <button id="type-add" class="quiet">Add a class type</button>
+        <div id="types">
+          <h2 id="type-title">Class type</h2>
+          <select id="type" aria-labelledby="type-title"></select>
+        </div>
+        <div>
+          <h2 id="length-title">Class length</h2>
+          <label><input id="length" type="number" min="10" max="180" step="1" value="50" aria-labelledby="length-title"> min</label>
+        </div>
         <button id="type-remove" class="quiet"></button>
       </div>
       <form id="type-form" class="row" hidden>
-        <label class="grow">Name <input id="type-name" required maxlength="30"></label>
+        <label class="grow">Name of the new class type <input id="type-name" required maxlength="30"></label>
         <button class="primary">Add</button>
         <button type="button" id="type-cancel" class="quiet">Cancel</button>
       </form>
     </section>
 
-    <section aria-labelledby="length-title">
-      <h2 id="length-title">Class length</h2>
-      <label><input id="length" type="number" min="10" max="180" step="1" value="50" aria-labelledby="length-title"> min</label>
-    </section>
-
     <section aria-labelledby="sections-title">
       <h2 id="sections-title">Sections</h2>
+      <p id="sections-how">Give each one a song, a vibe or both, or use your own playlist. Press a name for more.</p>
+      <details id="like" hidden>
+        <summary>An AI model picks songs to match. <span>What it’s sent</span></summary>
+        <p class="hint">It picks the songs for every section that isn’t on your own playlist, so they won’t match Spotify’s own Radio. It’s sent the songs and vibes you type here, the class type, your section names and times, and which of its own suggestions you saved or swapped out before, never your playlists. The list of songs as you type comes from <a href="https://musicbrainz.org" target="_blank" rel="noopener">MusicBrainz</a>, an open song database.</p>
+      </details>
       <ol id="sections"></ol>
-      <div class="row between">
-        <span>
-          <button id="add-section" class="quiet">Add a section</button>
-          <button id="past-open" class="quiet">Copy or edit a past class</button>
-        </span>
-        <span id="sum"></span>
-      </div>
-      <p class="hint">Set each section by songs, by time, or both. If it can vary, press <b>or a range</b>, like 3 to 4 songs. Choose Radio or Playlist for at least one section. The rest follow it unless you choose something for them too.</p>
-      <div id="like" hidden>
-        <p class="hint">With Radio or a vibe, an AI model picks the songs, so they won’t match Spotify’s own Radio. It’s sent the songs and vibes you type here, the class type, your section names and times, and which of its own suggestions you saved or swapped out before, never your playlists. The list of songs as you type comes from <a href="https://musicbrainz.org" target="_blank" rel="noopener">MusicBrainz</a>, an open song database.</p>
+      <div class="row">
+        <button id="add-section" class="quiet">Add a section</button>
+        <button id="past-open" class="quiet">Copy or edit a past class</button>
       </div>
       <div id="past" class="panel" hidden>
         <h3 id="past-title" tabindex="-1">Copy or edit a past class</h3>
@@ -130,12 +131,9 @@
     </details>
 
     <div class="row">
-      <button id="build" class="primary">Build playlist</button>
-      <button id="fresh-open">Build with new songs</button>
       <button id="mix-open" class="quiet">Time a mixed playlist</button>
       <button id="went-open" class="quiet">How did class go?</button>
     </div>
-    <p id="fresh-status" role="status"></p>
     <p id="reminder" class="hint"></p>
     <details id="rules">
       <summary>What shapes your playlist</summary>
@@ -222,6 +220,15 @@
       <button id="went-close" class="quiet">Close</button>
     </div>
 
+    <div id="bar">
+      <p id="fresh-status" role="status"></p>
+      <p id="sum"></p>
+      <div class="row">
+        <button id="build" class="primary">Build playlist</button>
+        <button id="fresh-open">Build with new songs</button>
+      </div>
+    </div>
+
     <section id="result" hidden aria-labelledby="result-title">
       <h2 id="result-title" tabindex="-1"></h2>
       <div id="stale" class="row" hidden>
@@ -260,7 +267,6 @@
     </details>
   </main>
 
-  <button id="chat-open" hidden>Feedback</button>
   <dialog id="chat" aria-labelledby="chat-title">
     <div id="chat-head">
       <button id="chat-back" class="quiet" hidden>‹ All messages</button>

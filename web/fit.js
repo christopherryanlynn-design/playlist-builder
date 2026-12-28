@@ -124,12 +124,6 @@ export function pickCounted(pool, needMs, slackMs, count, rng) {
   return picked;
 }
 
-/** Each section's songs. A section without its own (undefined) can use any song from the others, once each. */
-export function fillPools(pools) {
-  const all = [...new Map(pools.flatMap((p) => p ?? []).map((t) => [t.uri, t])).values()];
-  return pools.map((p) => p ?? all);
-}
-
 /** Puts the songs `order` (uri -> place) knows in that order, in the spots they have between them. The rest, and any in `stay`, keep theirs. */
 export function inOrder(tracks, order, stay = []) {
   const moves = (t) => order.has(t.uri) && !stay.includes(t);

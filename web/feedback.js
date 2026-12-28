@@ -392,7 +392,7 @@ export function setUpFeedback(describe, detail, address = ENDPOINT) {
   $('chat').onkeydown = (e) => { if (e.key === 'Escape' && !document.documentElement.classList.contains('pinned')) close(); };
   $('chat').onclose = () => {
     refreshFeedback();
-    $('chat-open').focus();
+    $('chat-open').focus({ preventScroll: true }); // it's at the top, and she may be anywhere on the page
   };
   $('shot-big-close').onclick = () => $('shot-big').close();
   $('shot-big').onclick = (e) => { if (e.target === $('shot-big')) $('shot-big').close(); };

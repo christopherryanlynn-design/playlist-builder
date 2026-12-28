@@ -17,10 +17,18 @@ function checkClass(page, servers) {
   assert(new Set(all).size === all.length, `a song is there twice: ${all}`);
 }
 
+const foldOf = (section) => `#sections > li:nth-child(${SECTIONS.indexOf(section) + 1}) .fold`;
+/** Puts sections on one of her playlists, unfolding each as she would. */
+async function choosePlaylist(page, sections = SECTIONS) {
+  for (const s of sections) {
+    if (page.find(foldOf(s)).ariaExpanded !== 'true') await page.press(foldOf(s));
+    await page.press(`[aria-label="Where ${s} gets its songs"] input[value="playlist"]`);
+    page.choose(`[aria-label="Playlist for ${s}"]`, 'all');
+  }
+}
 /** Builds a class from one of her playlists. */
 async function buildFromPlaylist(page, servers) {
-  await page.press('#sections li input[value="playlist"]');
-  page.choose('[aria-label="Playlist for Breathwork"]', 'all');
+  await choosePlaylist(page);
   await page.press('#build');
   checkClass(page, servers);
 }
@@ -59,7 +67,8 @@ export const pageTests = {
 
       // Spotify's policy: only what she typed goes to the AI model.
       const [{ ideas }] = servers.asked;
-      assert(ideas.style.includes('Holocene by Bon Iver'), `asked for ${ideas.style}`);
+      assert(ideas.sections[0].like === '“Holocene by Bon Iver”', `asked for ${JSON.stringify(ideas.sections[0])}`);
+      assert(ideas.sections.length === SECTIONS.length && ideas.sections.slice(1).every((s) => !s.like), 'the song went to sections that don’t name it');
       const sent = JSON.stringify(ideas);
       assert(![...old, ...servers.playlists.map((p) => p.name)].some((name) => sent.includes(name)), `sent something read from Spotify: ${sent}`);
 
@@ -68,6 +77,64 @@ export const pageTests = {
       assert(servers.playlists.length === 3 && saved.name === 'Tuesday class' && saved.public === false, `saved ${JSON.stringify(saved)}`);
       assert(same(servers.names(saved.id), onShow), `showed ${onShow}, saved ${servers.names(saved.id)}`);
       assert(page.find('#saved a').href === `https://open.spotify.com/playlist/${saved.id}`, 'no link to the playlist');
+    });
+  },
+
+  async 'page: each section gets its songs from its own song, vibe, name or playlist, never another section’s'() {
+    await withPage(async (page, servers) => {
+      page.type('[aria-label="Song for Breathwork"]', 'Holocene');
+      page.type('[aria-label="Vibe for Warm Up Flow"]', 'Easy groove');
+      // Only this section's songs, so any elsewhere came from sharing it.
+      servers.playlist('old').uris = [];
+      servers.playlists.push({ id: 'steady', name: 'Steady favourites', uris: servers.playlist('all').uris.filter((_, i) => i >= 60 && i < 80) });
+      await page.open();
+      await choosePlaylist(page, ['Steady Flow']);
+      page.choose('[aria-label="Playlist for Steady Flow"]', 'steady');
+      const from = page.all('#sections .from').map((p) => p.textContent);
+      const none = 'No song or vibe, so songs to suit its name';
+      assert(same(from, ['Songs like “Holocene”', 'No song, so the vibe decides', none, 'From your playlist “Steady favourites”', none, none]), `says ${from}`);
+      await page.press('#build');
+      checkClass(page, servers);
+      const { sections } = servers.asked.find((a) => a.ideas).ideas;
+      assert(same(sections.map((s) => [s.name, s.like, s.vibe].join('|')), ['Breathwork|“Holocene”|', 'Warm Up Flow||Easy groove', 'Progressive Build||', 'Final Push||', 'Feet in Straps||']), JSON.stringify(sections));
+      for (const s of SECTIONS) assert(page.songs(s).every((name) => name.startsWith(s)), `${s} has ${page.songs(s)}`);
+    });
+  },
+
+  async 'page: a folded section shows its vibe, and its name unfolds the rest'() {
+    await withPage(async (page) => {
+      const name = '[aria-label="Name of section 2"]';
+      const fold = foldOf('Warm Up Flow');
+      assert(page.shows('[aria-label="Vibe for Warm Up Flow"]') && !page.shows(name), 'folded, it should show the vibe and not the rest');
+      await page.press(fold);
+      assert(page.shows(name) && page.shows('[aria-label="Vibe for Warm Up Flow"]'), 'it didn’t unfold');
+      page.type(name, 'Flow');
+      page.type('[aria-label="Number of songs in Warm Up Flow"]', '3');
+      await page.press(fold);
+      assert(!page.shows(name) && page.text(`${fold} b`) === 'Flow' && page.text(`${fold} .amount`) === '3 songs', `folded, it says ${page.text(fold)}`);
+
+      // A section on a playlist with none chosen unfolds to ask for one.
+      await page.press(fold);
+      await page.press('[aria-label="Where Warm Up Flow gets its songs"] input[value="playlist"]');
+      await page.press(fold);
+      await page.press('#build');
+      checkMessage(page, 'Choose a playlist for Flow, or choose Song or vibe for it.');
+      assert(page.shows('[aria-label="Playlist for Warm Up Flow"]'), 'the list of playlists isn’t on show');
+    });
+  },
+
+  async 'page: Build is on the screen from the start, and never over the class'() {
+    await withPage(async (page, servers) => {
+      const place = (selector) => page.find(selector).getBoundingClientRect();
+      for (const width of ['1000px', '390px']) {
+        page.frame.style.width = width;
+        page.frame.contentWindow.scrollTo(0, 0);
+        const { top, bottom } = place('#build');
+        assert(top > 0 && bottom <= page.frame.clientHeight, `at ${width} it’s at ${top} to ${bottom}`);
+        assert(page.find('html').scrollWidth <= page.frame.clientWidth, `at ${width} the page scrolls sideways`);
+      }
+      await buildFromPlaylist(page, servers);
+      assert(place('#bar').bottom <= place('#result').top, 'it covers the class');
     });
   },
 
@@ -145,8 +212,7 @@ export const pageTests = {
       servers.playlist('old').uris = servers.playlist('all').uris.filter((uri) => !fresh.includes(uri));
       servers.playlists.push({ id: 'mixed', name: 'Tuesday mix', uris: mixed });
       await page.open();
-      await page.press('#sections li input[value="playlist"]');
-      page.choose('[aria-label="Playlist for Breathwork"]', 'all');
+      await choosePlaylist(page);
       await page.press('#mix-open');
       page.choose('#mix-list', 'mixed');
       await page.until(() => page.shows('#mix-songs input'), 'the mixed playlist never loaded');
@@ -200,8 +266,7 @@ export const pageTests = {
       assert(page.shows('#builder') && !page.shows('#message') && servers.access === 'access-1+', 'the sign-in wasn’t renewed');
 
       // One that Spotify has ended can't be, in the middle of a class or on opening the page.
-      await page.press('#sections li input[value="playlist"]');
-      page.choose('[aria-label="Playlist for Breathwork"]', 'all');
+      await choosePlaylist(page);
       const kept = page.storage.getItem('pb.token');
       servers.revoke();
       await page.press('#build');
@@ -216,8 +281,7 @@ export const pageTests = {
 
   async 'page: a Spotify error is shown in plain words and goes with feedback'() {
     await withPage(async (page, servers) => {
-      await page.press('#sections li input[value="playlist"]');
-      page.choose('[aria-label="Playlist for Breathwork"]', 'all');
+      await choosePlaylist(page);
       for (const [trouble, text] of [
         [{ status: 429, message: 'API rate limit exceeded' }, 'Spotify is limiting requests right now. Wait a minute and try again.'],
         ['offline', 'Couldn\'t reach Spotify. Check your internet connection and try again.'],
