@@ -27,7 +27,7 @@ Each **class type** (Signature, Reset, Sculpt, or one you add) keeps its own len
 
 **Lock** keeps a song where it is, through shuffles, swaps and new builds, even if its section now uses other songs. When you build again, the page says which locked songs it kept and why any couldn't stay: its section was removed, it no longer fits, or it's chosen somewhere else in class. Locks last until the class is saved. The next build is a new class, so it starts without them.
 
-**When something goes wrong**, the message floats at the top of the screen wherever the page is scrolled, and stays until it's closed or the next try.
+**When something goes wrong**, the message floats at the top of the screen wherever the page is scrolled, and stays until it's closed, fixed or the next try. If a box in the setup caused it, the same words show beside that box, which is outlined, until it's fixed. A problem with how the sections add up shows by the class length.
 
 **↑ and ↓** move a song earlier or later in its section. Class stays exactly as long. Songs keep the order you gave them through swaps, until you shuffle or build again.
 

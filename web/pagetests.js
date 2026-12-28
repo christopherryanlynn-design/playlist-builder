@@ -279,6 +279,120 @@ export const pageTests = {
     });
   },
 
+  async 'page: a problem in the setup shows at its box, and goes once it’s fixed'() {
+    await withPage(async (page, servers) => {
+      const extra = '[aria-label="Number of extra songs"]';
+      const marked = (selector, text) => {
+        checkMessage(page, text);
+        const box = page.find(selector);
+        assert(page.text('#problem') === text && page.shows('#problem'), `beside the box it says “${page.text('#problem')}”`);
+        assert(box.getAttribute('aria-invalid') === 'true' && box.getAttribute('aria-describedby') === 'problem', `${selector} isn’t marked`);
+        const gap = page.find('#problem').getBoundingClientRect().top - box.getBoundingClientRect().bottom;
+        assert(gap >= 0 && gap < 60, `it’s ${gap} pixels below ${selector}`);
+      };
+      const gone = () => assert(!page.shows('#message') && !page.all('#problem, [aria-invalid], [aria-describedby=problem]').length, 'it’s still there after the fix');
+
+      // One of each kind: extra songs, the class length, a section's songs, a section's playlist.
+      page.type(extra, '40');
+      await page.press('#build');
+      marked(extra, 'Choose from 1 to 20 extra songs.');
+      page.type(extra, '3');
+      gone();
+
+      page.choose('#length', '5');
+      await page.press('#build');
+      marked('#length', 'Choose a class length from 10 to 180 whole minutes.');
+      page.choose('#length', '50');
+      gone();
+
+      const count = '[aria-label="Number of songs in Progressive Build"]';
+      page.type(count, 'x');
+      await page.press('#build');
+      marked(count, 'Give Progressive Build a number of songs, like 3.');
+      page.type(count, '6');
+      gone();
+
+      await page.press(foldOf('Steady Flow'));
+      await page.press('[aria-label="Where Steady Flow gets its songs"] input[value="playlist"]');
+      await page.press('#build');
+      const list = '[aria-label="Playlist for Steady Flow"]';
+      marked(list, 'Choose a playlist for Steady Flow, or choose Song or vibe for it.');
+      await page.press('#message-close');
+      assert(!page.shows('#message') && page.shows('#problem'), 'closing the message should leave the mark');
+      // Changes elsewhere redraw the sections, and the mark stays.
+      await page.press('#add-section');
+      assert(page.find(list).getAttribute('aria-invalid') === 'true' && page.shows('#problem'), 'the mark went before it was fixed');
+      await page.press('[aria-label="Remove section: Section 7"]');
+      await page.press('#sections .cut button');
+      await page.press('[aria-label="Remove section: Section 7"]');
+      page.choose(list, 'all');
+      gone();
+      assert(!servers.asked.some((a) => a.ideas), 'asked for songs before the setup was right');
+      await page.press('#build');
+      checkClass(page, servers);
+
+      page.choose('#type', page.find('#type').lastElementChild.value);
+      page.type('#type-name', 'reset');
+      await page.press('#type-form .primary');
+      marked('#type-name', 'There’s already a class type called Reset.');
+      page.type('#type-name', 'Reset 2');
+      gone();
+    });
+  },
+
+  async 'page: a song chosen in two places, and nothing ticked, say so where they’re fixed'() {
+    await withPage(async (page, servers) => {
+      await choosePlaylist(page);
+      const { uri, name } = servers.songNamed('Steady Flow Song 7');
+      page.choose('[aria-label="Playlist for the exit song"]', 'all');
+      for (const list of ['[aria-label="Last song of Steady Flow"]', '[aria-label="Exit song"]']) {
+        await page.until(() => page.all(`${list} option`).length > 1, 'the songs never loaded');
+        page.choose(list, uri);
+      }
+      await page.press('#build');
+      checkMessage(page, `${name} is chosen in two places. Pick a different song for one of them.`);
+      assert(page.find('[aria-label="Exit song"]').getAttribute('aria-invalid') === 'true', 'the exit song isn’t marked');
+      page.choose('[aria-label="Last song of Steady Flow"]', '');
+      assert(!page.shows('#message') && !page.shows('#problem'), 'it’s still there after the fix');
+
+      await page.press('#fresh-count');
+      const tick = () => page.all('#fresh-lists label').find((l) => l.textContent.startsWith('Signature 3')).firstChild.click(); // the list is redrawn
+      tick();
+      await page.press('#fresh-open');
+      await page.press('#fresh-build');
+      checkMessage(page, 'Tick at least one playlist whose songs you don’t want repeated.');
+      assert(page.shows('#problem'), 'nothing beside the playlists');
+      tick();
+      assert(!page.shows('#message') && !page.shows('#problem'), 'it’s still there after ticking one');
+    });
+  },
+
+  async 'page: the sample says why it can’t be saved'() {
+    await withPage(async (page, servers) => {
+      await page.press('#account');
+      assert(page.text('#welcome').includes('a song, a vibe or one of your playlists'), page.text('#welcome'));
+      await page.press('#sample');
+      await page.press('#build');
+      assert(page.find('#save-go').disabled && page.shows('#save-why'), 'no reason on show');
+      servers.access = 'access-1';
+      page.keepSignIn(Date.now() + 3_600_000);
+      await page.open();
+      await buildFromPlaylist(page, servers);
+      assert(!page.shows('#save-why'), 'it says so for a real class too');
+    });
+  },
+
+  async 'page: the past class panel is no wider than the page'() {
+    await withPage(async (page) => {
+      page.frame.style.width = '1400px';
+      await page.press('#past-open');
+      page.choose('#past-list', 'all');
+      await page.until(() => page.shows('#past-songs li'), 'the class didn’t load');
+      const wide = (selector) => page.find(selector).getBoundingClientRect().width;
+      assert(wide('#past') <= wide('#builder'), `it’s ${wide('#past')} wide, the page ${wide('#builder')}`);
+    });
+  },
+
   async 'page: a Spotify error is shown in plain words and goes with feedback'() {
     await withPage(async (page, servers) => {
       await choosePlaylist(page);

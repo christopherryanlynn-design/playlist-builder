@@ -25,7 +25,7 @@
 
   <main id="welcome" hidden>
     <h2>Playlists that end when class ends</h2>
-    <p>Pick a playlist for each part of class. You get whole songs that change right when the section does.</p>
+    <p>Give each part of class a song, a vibe or one of your playlists. You get whole songs that change right when the section does.</p>
     <div class="row">
       <button id="signin" class="primary">Sign in with Spotify</button>
       <button id="sample">Try it with made-up songs</button>
@@ -249,9 +249,10 @@
       </div>
       <form id="save" class="row">
         <label class="grow"><span id="name-label">Playlist name</span> <input id="name" required maxlength="100"></label>
-        <button id="save-go" class="primary">Save to Spotify</button>
+        <button id="save-go" class="primary" aria-describedby="save-why">Save to Spotify</button>
         <button type="button" id="save-new" hidden>Save as a new playlist</button>
       </form>
+      <p id="save-why" class="hint" hidden>These songs are made up, so they can’t be saved. To save a class, press <b>Leave sample</b> at the top, then sign in with Spotify.</p>
       <p id="saved" role="status"></p>
     </section>
 

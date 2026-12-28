@@ -122,6 +122,7 @@ const remember = () => {
   renderOld(false);
   renderRules();
   renderStale();
+  checkProblem();
   if (state.sample) return;
   localStorage.setItem(keyFor('pb.class'), JSON.stringify(state.sections));
   localStorage.setItem(keyFor('pb.exit'), JSON.stringify(state.exit));
@@ -157,12 +158,50 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-/** A message at the top of the page. A problem floats over it instead, so it shows wherever the page is scrolled. */
-function say(text, bad = false) {
+/** Something wrong in the setup. `find` looks for it: { text, box, after }, or null once it's fixed. The text is also shown under `after`, beside the box to change. */
+class SetupError extends Error {
+  constructor(find) {
+    super(find().text);
+    this.find = find;
+  }
+}
+/** Stops with what `find` finds, if anything. */
+const stopIf = (find) => { if (find()) throw new SetupError(find); };
+
+/** A message at the top of the page. A problem floats over it instead, so it shows wherever the page is scrolled. With `find`, it's also marked at its box. */
+function say(text, bad = false, find = null) {
+  showMessage(text);
+  $('message').classList.toggle('bad', bad);
+  finding = find;
+  checkProblem();
+  if (text) note(`${bad ? 'Problem shown' : 'Message shown'}: ${text}`);
+}
+
+function showMessage(text) {
   $('message-text').textContent = text;
   $('message').hidden = !text;
-  $('message').classList.toggle('bad', bad);
-  if (text) note(`${bad ? 'Problem shown' : 'Message shown'}: ${text}`);
+}
+let finding = null; // the `find` of the problem on show
+/** Marks the problem's box, or takes the mark and the message away once it's fixed. Call it after anything in the setup changes. */
+function checkProblem() {
+  $('problem')?.remove();
+  for (const box of document.querySelectorAll('[aria-describedby=problem]')) {
+    box.removeAttribute('aria-describedby');
+    box.removeAttribute('aria-invalid');
+  }
+  if (!finding) return;
+  const problem = finding();
+  if (!problem) {
+    finding = null;
+    showMessage('');
+    return;
+  }
+  const { text, box, after } = problem;
+  if (!box) return; // its section isn't drawn yet, and drawing it checks again
+  if (!$('message').hidden && $('message-text').textContent !== text) showMessage(text); // fixing one thing can show another
+  box.setAttribute('aria-invalid', 'true');
+  box.setAttribute('aria-describedby', 'problem');
+  after.after(el('p', { id: 'problem', textContent: text }));
 }
 
 /** Runs a button's work once at a time and shows any failure in plain words. */
@@ -175,7 +214,7 @@ async function busy(button, label, work) {
     await work();
   } catch (err) {
     if (err.status === 401 && !spotify.isSignedIn()) show('welcome');
-    say(err instanceof TypeError ? "Couldn't reach Spotify. Check your internet connection and try again." : err.message, true);
+    say(err instanceof TypeError ? "Couldn't reach Spotify. Check your internet connection and try again." : err.message, true, err.find);
   } finally {
     button.disabled = false;
     button.textContent = before;
@@ -276,24 +315,30 @@ function rescale() {
   renderSections();
 }
 
+/** What's wrong with the class length or the sections, if anything: { text, box, after }, and the section it's in. */
 function setupProblem() {
   const length = classMinutes();
-  if (!Number.isInteger(length) || length < 10 || length > 180) return 'Choose a class length from 10 to 180 whole minutes.';
+  const atLength = (text) => ({ text, box: $('length'), after: $('length').closest('.row') });
+  if (!Number.isInteger(length) || length < 10 || length > 180) return atLength('Choose a class length from 10 to 180 whole minutes.');
   for (const s of state.sections) {
-    if (!isTimed(s) && !isCounted(s)) return `Give ${labelOf(s)} a time or a number of songs.`;
-    if (isTimed(s) && !(s.minutes > 0)) return `Give ${labelOf(s)} a time, like 5 or 1:30.`;
-    if (isCounted(s) && !(s.songs > 0)) return `Give ${labelOf(s)} a number of songs, like 3.`;
-    if (s.max !== undefined && !(s.max >= s.minutes)) return `${labelOf(s)}: the second time should be longer than the first, like 1:30 to 2.`;
-    if (s.maxSongs !== undefined && !(s.maxSongs >= s.songs)) return `${labelOf(s)}: the second number of songs should be bigger than the first, like 3 to 4.`;
+    const at = (key, text) => {
+      const row = sectionRow(state.sections.indexOf(s));
+      return { text, section: s, box: row?.querySelector(`[data-box=${key}]`), after: row?.querySelector('.limits') };
+    };
+    if (!isTimed(s) && !isCounted(s)) return at('songs', `Give ${labelOf(s)} a time or a number of songs.`);
+    if (isTimed(s) && !(s.minutes > 0)) return at('minutes', `Give ${labelOf(s)} a time, like 5 or 1:30.`);
+    if (isCounted(s) && !(s.songs > 0)) return at('songs', `Give ${labelOf(s)} a number of songs, like 3.`);
+    if (s.max !== undefined && !(s.max >= s.minutes)) return at('max', `${labelOf(s)}: the second time should be longer than the first, like 1:30 to 2.`);
+    if (s.maxSongs !== undefined && !(s.maxSongs >= s.songs)) return at('maxSongs', `${labelOf(s)}: the second number of songs should be bigger than the first, like 3 to 4.`);
   }
-  if (most() === Infinity && length <= least()) return `The timed sections already take ${showTime(least())} min, but class is ${length} min.`;
-  if (length < least() || length > most()) return `Sections add up to ${showSpan(least(), most())}, but class is ${length} min.`;
-  return '';
+  if (most() === Infinity && length <= least()) return atLength(`The timed sections already take ${showTime(least())} min, but class is ${length} min.`);
+  if (length < least() || length > most()) return atLength(`Sections add up to ${showSpan(least(), most())}, but class is ${length} min.`);
+  return null;
 }
 
 function renderSum() {
   const problem = setupProblem();
-  $('sum').textContent = problem || `Songs will fill ${classMinutes()} min`;
+  $('sum').textContent = problem?.text ?? `Songs will fill ${classMinutes()} min`;
   $('sum').classList.toggle('bad', Boolean(problem));
 }
 
@@ -422,8 +467,8 @@ function renderSections() {
       renderSources();
       showPeak();
     };
-    const minutes = (key, props) => el('input', { type: 'text', autocomplete: 'off', maxLength: 6, value: showTime(section[key]), ...props });
-    const songs = (key, props) => el('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', maxLength: 2, value: section[key] || '', ...props });
+    const minutes = (key, props) => el('input', { dataset: { box: key }, type: 'text', autocomplete: 'off', maxLength: 6, value: showTime(section[key]), ...props });
+    const songs = (key, props) => el('input', { dataset: { box: key }, type: 'text', inputMode: 'numeric', autocomplete: 'off', maxLength: 2, value: section[key] || '', ...props });
     const typed = (key, parse) => (e) => { section[key] = e.target.value.trim() ? parse(e.target.value) : undefined; if (parse === parseTime) delete section.fromPast; remember(); renderSum(); showPeak(); row.refresh(); };
     /** One box, or two when it can vary: "1 song", or "3 to 4 songs". */
     const limit = (key, maxKey, box, parse, what, unit) => {
@@ -571,6 +616,7 @@ function renderSections() {
   renderExit();
   renderExtra();
   if (!$('past').hidden) { renderCounted(); renderPast(); }
+  checkProblem();
 }
 
 // ---- A playlist from a song's Radio ----
@@ -579,7 +625,7 @@ function renderSections() {
 
 function openRadio(section) {
   state.radio = { section, song: '' };
-  $('radio-title').textContent = `${labelOf(section)}: copy a song’s Spotify Radio`;
+  $('radio-title').textContent = `Copy a song’s Radio from Spotify for ${labelOf(section)}`;
   $('radio-song').value = section.like?.trim() ?? '';
   $('radio-status').textContent = '';
   $('radio-songs').replaceChildren();
@@ -1288,13 +1334,37 @@ async function tracksFor(id) {
 const cleanOf = (tracks, ...keep) => ($('clean').checked ? tracks.filter((t) => !t.explicit || keep.includes(t.uri)) : tracks);
 const searchNew = async (text) => cleanOf(await spotify.findSongs(text, SEARCH_MOST));
 
-/** Stops a build while a section on a playlist has none picked, or its playlist is gone from Spotify. */
-function needPlaylists() {
+/** A section on a playlist with none picked, or whose playlist is gone from Spotify. */
+function playlistProblem() {
   const section = state.sections.find((s) => onPlaylist(s) && !known(s.playlist));
-  if (!section) return;
-  unfold(section).querySelector('select').focus();
-  throw new Error(`Choose a playlist for ${labelOf(section)}${state.sample ? '' : ', or choose Song or vibe for it'}.`);
+  if (!section) return null;
+  const select = sectionRow(state.sections.indexOf(section))?.querySelector('.list select');
+  return { text: `Choose a playlist for ${labelOf(section)}${state.sample ? '' : ', or choose Song or vibe for it'}.`, section, box: select, after: select };
 }
+function extraProblem() {
+  const { on, songs } = state.extra;
+  return on && !(songs >= 1 && songs <= 20) ? { text: 'Choose from 1 to 20 extra songs.', box: $('extra').querySelector('input'), after: $('extra') } : null;
+}
+/** Stops a build while the setup has a problem. One in a section is unfolded and gone to. */
+function needSetup(allNew) {
+  const find = () => setupProblem() ?? (allNew ? null : playlistProblem()) ?? extraProblem();
+  const problem = find();
+  if (!problem) return;
+  if (problem.section) {
+    unfold(problem.section);
+    problem.box.focus();
+  }
+  throw new SetupError(find);
+}
+
+/** The songs chosen by name to end a section or class on: [{ uri, box, after }]. */
+const chosenSongs = () => [
+  ...state.sections.map((s, i) => {
+    const row = sectionRow(i);
+    return { uri: known(s.playlist) && mostSongs(s) > 1 ? s.last : undefined, box: row?.querySelector('.peak select'), after: row?.querySelector('.limits') };
+  }),
+  { uri: $('overflow').checked && known(state.exit.playlist) ? state.exit.song : undefined, box: $('exit').querySelector('select:last-child'), after: $('exit') },
+].filter(({ uri }) => uri);
 
 /** Everything on the page that a build depends on. A class of `allNew` songs doesn't use the playlists or songs chosen. */
 function setupKey(allNew) {
@@ -1340,10 +1410,7 @@ const lockNote = ({ kept, lost }) => [
  * and nothing comes from her playlists. `picks` (section -> uri -> { at, idea }) says which of the AI model's suggestions led to them.
  */
 async function build(found = new Map(), { asked = '', picks = new Map(), allNew = false, made = setupKey(allNew) } = {}) {
-  const problem = setupProblem();
-  if (problem) throw new Error(problem);
-  if (!allNew) needPlaylists();
-  if (state.extra.on && !(state.extra.songs >= 1 && state.extra.songs <= 20)) throw new Error('Choose from 1 to 20 extra songs.');
+  needSetup(allNew);
   const { sections } = state;
   const setup = [];
   const ms = (minutes) => Math.round(minutes * MIN);
@@ -1376,7 +1443,10 @@ async function build(found = new Map(), { asked = '', picks = new Map(), allNew 
   if (state.sections !== sections) return; // another class type was opened meanwhile
   const pinned = [...setup.map((s) => s.last), exit.song].filter(Boolean);
   const twice = pinned.find((t, i) => pinned.findIndex((o) => o.uri === t.uri) < i);
-  if (twice) throw new Error(`${twice.name} is chosen in two places. Pick a different song for one of them.`);
+  stopIf(() => {
+    const places = twice ? chosenSongs().filter(({ uri }) => uri === twice.uri) : [];
+    return places.length > 1 ? { text: `${twice.name} is chosen in two places. Pick a different song for one of them.`, ...places.at(-1) } : null;
+  });
   const fadeMs = fadeSeconds() * 1000;
   const locks = keepLocked(lockedNow(), setup, { fadeMs, classMs, taken: new Set(pinned.map((t) => t.uri)) });
   const said = lockNote(locks) || (state.editing && state.locked.size ? 'This is a new class, so songs locked in the last one weren’t carried over.' : '');
@@ -1418,7 +1488,9 @@ const isTicked = (p) => state.fresh.ticked[p.id] ?? (Boolean(state.marks[p.id]) 
 /** The playlists this setup picks from. Ticked or not, their songs can be used, or there'd be nothing to pick. */
 const sources = () => new Set([...state.sections.map((s) => s.playlist), $('overflow').checked && state.exit.playlist, state.extra.on && state.extra.playlist].filter(Boolean));
 const oldPlaylists = () => state.playlists.filter((p) => !p.bySpotify);
-const saveFresh = () => { renderRules(); localStorage.setItem(keyFor('pb.fresh'), JSON.stringify(state.fresh)); };
+/** A problem with the playlists ticked not to repeat. */
+const atTicked = (text) => ({ text, box: $('fresh-count'), after: $('fresh-old') });
+const saveFresh = () => { renderRules(); checkProblem(); localStorage.setItem(keyFor('pb.fresh'), JSON.stringify(state.fresh)); };
 
 /** Those playlists as classes: [{ tracks, starts }] (see artistsFrom). */
 async function readOld(status, skip = new Set()) {
@@ -1428,7 +1500,7 @@ async function readOld(status, skip = new Set()) {
   for (const p of old) {
     const tracks = await tracksFor(p.id).catch((err) => {
       if (err.status !== 403 && err.status !== 404) throw err;
-      throw new Error(`Spotify won’t share the songs in ${listName(p)}, so they can’t be checked for repeats. Untick it, or copy it into a playlist you own.`);
+      throw new SetupError(() => (isTicked(p) ? atTicked(`Spotify won’t share the songs in ${listName(p)}, so they can’t be checked for repeats. Untick it, or copy it into a playlist you own.`) : null));
     });
     const kept = state.past.classes.get(p.id);
     classes.push({ tracks, starts: kept?.total === tracks.length ? kept.starts : [] });
@@ -1468,16 +1540,14 @@ function renderOld(again = true) {
 
 /** The style box builds a class of nothing but new songs. Without it, only sections that aren't on a playlist need any, and each gets its own. */
 async function buildFresh(radio) {
-  const problem = setupProblem();
-  if (problem) throw new Error(problem);
+  needSetup(!radio);
   const { sections } = state;
   const made = setupKey(!radio);
-  if (radio) needPlaylists();
   const songs = radio ? likes(sections) : [];
   const finding = radio ? sections.filter((s) => !onPlaylist(s)) : sections;
   const style = radio ? OWN_SONGS : state.fresh.style.trim();
   const old = oldPlaylists().filter(isTicked);
-  if (!old.length && !radio) throw new Error('Tick at least one playlist whose songs you don’t want repeated.');
+  if (!radio) stopIf(() => (oldPlaylists().some(isTicked) ? null : atTicked('Tick at least one playlist whose songs you don’t want repeated.')));
   const status = (text) => { $('fresh-status').textContent = text; };
   try {
     const classes = await readOld(status);
@@ -1902,7 +1972,7 @@ function renderResult() {
   $('tracks').replaceChildren(...groups);
   const saveButton = $('save-go');
   saveButton.disabled = state.sample || !totalMs;
-  saveButton.title = state.sample ? 'Sign in with Spotify to save' : '';
+  $('save-why').hidden = !state.sample;
   $('save-new').disabled = saveButton.disabled;
   $('undo').hidden = !state.undo.length;
   $('undo').textContent = `Undo ${state.undo.at(-1)?.what}`;
@@ -2272,7 +2342,12 @@ function openType(id) {
 function addType() {
   const name = $('type-name').value.trim();
   if (!name) return;
-  if (state.types.some((t) => t.name.toLowerCase() === name.toLowerCase())) return say(`There’s already a class type called ${name}.`, true);
+  const find = () => {
+    const typed = $('type-name').value.trim();
+    const taken = !$('type-form').hidden && state.types.find((t) => t.name.toLowerCase() === typed.toLowerCase());
+    return taken ? { text: `There’s already a class type called ${taken.name}.`, box: $('type-name'), after: $('type-form') } : null;
+  };
+  if (find()) return say(find().text, true, find);
   const type = { id: crypto.randomUUID(), name };
   state.types = [...state.types, type];
   openType(type.id);
@@ -2299,7 +2374,7 @@ $('account').onclick = () => {
   if (state.sample && spotify.isSignedIn()) start();
   else show('welcome');
 };
-$('message-close').onclick = () => say('');
+$('message-close').onclick = () => showMessage(''); // a mark at the box stays until it's fixed
 $('type').onchange = (e) => {
   if (e.target.value !== ADD) return openType(e.target.value);
   e.target.value = state.type; // still the one on show until the new one has a name
@@ -2307,7 +2382,8 @@ $('type').onchange = (e) => {
   $('type-name').value = '';
   $('type-name').focus();
 };
-$('type-cancel').onclick = () => { $('type-form').hidden = true; $('type').focus(); };
+$('type-name').oninput = checkProblem;
+$('type-cancel').onclick = () => { $('type-form').hidden = true; checkProblem(); $('type').focus(); };
 $('type-remove').onclick = removeType;
 $('type-form').onsubmit = (e) => { e.preventDefault(); addType(); };
 $('length').onchange = () => { rescale(); showMix(); };
@@ -2348,6 +2424,7 @@ $('overflow').onchange = () => {
   renderExit();
   renderOld(false);
   renderRules();
+  checkProblem();
   if (state.result) changeOverflow();
 };
 $('add-section').onclick = () => {

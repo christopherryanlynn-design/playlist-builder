@@ -119,9 +119,8 @@ input[type=number] { width: 5.2em; }
   #past-songs li { grid-template-columns: 3.6em minmax(0, 1fr); }
   #past-songs select { grid-column: 2; }
 }
-/* With room to spare, the panel outgrows the page so a whole class shows at once, read down each column. */
+/* With room, the songs go in two columns so more of a class shows at once, read down each. */
 @media (min-width: 1000px) {
-  #past { width: min(100vw - var(--rail) - 64px, 1300px); margin-left: 50%; transform: translateX(-50%); }
   #past-songs { columns: 380px; column-gap: 16px; }
   #past-songs li { break-inside: avoid; grid-template-columns: 3.7em minmax(0, 1fr) auto; }
   #past-songs select { width: 3.2em; padding-inline: 6px; }
@@ -165,9 +164,12 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 #bar { position: sticky; z-index: 1; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 20px 0; padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); border-image: linear-gradient(var(--edge) 1px, var(--card) 1px) fill 0 / 0 / 0 100vw; }
 #bar p { order: 1; flex: 1 1 200px; margin: 0; text-align: right; }
 #fresh-status:not(:empty) + #sum { display: none; }
-#sum.bad, #message.bad, .off { color: var(--warn); font-weight: 600; }
+#sum.bad, #message.bad, #problem, .off { color: var(--warn); font-weight: 600; }
 #message { display: flex; align-items: center; gap: 10px; margin: 16px 0; background: var(--card); border-radius: 8px; padding: 6px 6px 6px 14px; }
 #message p { flex: 1; margin: 0; overflow-wrap: anywhere; }
+/* The same words beside the box to change, which is outlined. */
+#problem { margin: 6px 0 0; overflow-wrap: anywhere; }
+[aria-describedby=problem] { border-color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
 /* A problem floats at the top of the screen, over everything, centred on the page beside the pinned rail. */
 #message.bad { position: fixed; z-index: 3; top: calc(12px + env(safe-area-inset-top)); left: calc((100vw - var(--rail)) / 2); transform: translateX(-50%); width: min(860px, calc(100vw - var(--rail) - 32px)); max-height: 40dvh; overflow-y: auto; margin: 0; border: 1px solid var(--warn); border-left-width: 5px; box-shadow: 0 8px 30px rgb(28 37 48 / .25); }
 
