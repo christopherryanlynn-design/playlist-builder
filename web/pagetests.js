@@ -421,4 +421,56 @@ export const pageTests = {
       assert(!page.shows('#message'), 'the old message is still there');
     });
   },
+
+  async 'page: builds, swaps, saves and problems are logged, with nothing read from Spotify'() {
+    await withPage(async (page, servers) => {
+      const said = () => servers.logged.map((r) => r.what).join();
+      page.type('[aria-label="Song for Breathwork"]', 'Holocene');
+      await page.press('#build');
+      await page.until(() => said() === 'build', `logged ${said()}`);
+      const [built] = servers.logged;
+      assert(built.type === 'Signature' && built.minutes === 50 && built.setup.sections[0].like === 'Holocene', JSON.stringify(built.setup));
+      assert(Math.abs(built.class.seconds - 3000) <= 1 && built.class.sections.every((s) => s.ideas.length === s.songs), JSON.stringify(built.class));
+      assert(built.steps.some(([, text]) => text === 'Pressed Build playlist'), JSON.stringify(built.steps));
+
+      await swapFirst(page, page.songs('Final Push')[0]);
+      await saveClass(page, servers);
+      await page.until(() => said() === 'build,swap,save', `logged ${said()}`);
+      const [, , { class: kept, steps }] = servers.logged;
+      assert(kept.saved && kept.swapped.length === 1 && kept.swapped[0].section === 'Final Push', JSON.stringify(kept));
+      assert(!steps.some(([at]) => built.steps.some(([was]) => was === at)), 'a step was logged twice');
+
+      // From one of her playlists nothing is a suggestion, so no song can be named.
+      servers.logged = [];
+      await choosePlaylist(page);
+      await page.press('#build');
+      const song = page.songs()[0];
+      await page.press(lockButton(song));
+      await swapFirst(page, page.songs('Steady Flow')[0]);
+      servers.trouble = { status: 500, message: 'Server error' };
+      await page.press('#save-go');
+      await page.until(() => said() === 'build,swap,problem', `logged ${said()}`);
+      assert(servers.logged[2].problem === 'Spotify said: Server error', JSON.stringify(servers.logged[2].problem));
+      await page.press('#chat-open');
+      await page.press('#chat-new');
+      page.type('#chat-text', 'It won’t save');
+      await page.press('#chat-send');
+      const sent = JSON.stringify([servers.logged, servers.asked.filter((a) => a.text)]);
+      const leaked = [...page.songs(), ...servers.playlists.map((p) => p.name), 'Band '].filter((name) => sent.includes(name));
+      assert(!leaked.length, `sent ${leaked.join(', ')}`);
+      assert(sent.includes('Pressed Lock [song]'), 'the lock wasn’t noted');
+    });
+  },
+
+  async 'page: a log the server can’t take waits, and goes the next time the page opens'() {
+    await withPage(async (page, servers) => {
+      servers.logDown = true;
+      await buildFromPlaylist(page, servers);
+      assert(!page.shows('#message') && !servers.logged.length, page.text('#message-text'));
+      servers.logDown = false;
+      await page.open();
+      await page.until(() => servers.logged.length === 1, 'it was never sent');
+      assert(servers.logged[0].what === 'build' && !page.storage.getItem('pb.unsent'), 'it’s still waiting');
+    });
+  },
 };

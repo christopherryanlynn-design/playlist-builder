@@ -5,6 +5,7 @@ import { pack, unpack } from './draft.js';
 import { fromFile, replaceSetup, toFile } from './move.js';
 import { lastSaid, timesAfter } from './went.js';
 import { note, recent, stepOf } from './log.js';
+import { fromSpotify, withoutNames } from './names.js';
 import { matchTimes } from './read.js';
 import { queryFor, songsFrom } from './songs.js';
 import { toTracks } from './spotify.js';
@@ -584,14 +585,21 @@ const tests = {
     const said = [...box.querySelectorAll('button, input, select')].map(stepOf).join('|');
     box.remove();
     assert(said === 'Pressed Lock Song A (it said Locked)|Pressed Remove Core|Pressed Build playlist|Ticked Exit song|Set Vibe for Core to calm|Set Playlist for Core to Mine (3)|Chose Where Core gets its songs: Radio', said);
-    const before = localStorage.getItem('pb.log');
+    const before = localStorage.getItem('pb.steps');
     for (const text of ['one', 'two', 'two', 'three']) note(text);
     const lines = recent(10_000).split('\n').slice(-3).map((l) => l.split(': ').pop()).join();
     const short = recent(60).split('\n');
-    if (before === null) localStorage.removeItem('pb.log');
-    else localStorage.setItem('pb.log', before);
+    if (before === null) localStorage.removeItem('pb.steps');
+    else localStorage.setItem('pb.steps', before);
     assert(lines === 'one,two,three', lines);
     assert(short.length < 3 && short.at(-1).endsWith('three'), 'the newest step was dropped, or too many were kept');
+  },
+  'names read from Spotify are left out of what is logged, whole and longest first'() {
+    fromSpotify('song', 'Zqx (Live) [2011]', 'Zqx', 'Zqx  Two');
+    fromSpotify('artist', 'Zqx & Co.');
+    fromSpotify('playlist', 'Zqx 6', 'Zqx 6 11/9');
+    const said = withoutNames('Swapped Zqx (Live) [2011] for Zqx Two · Zqx & Co., from Zqx 6 11/9 (20), not Zqx 6 or “Zqx”. Zqxes stay');
+    assert(said === 'Swapped [song] for [song] · [artist], from [playlist] (20), not [playlist] or “[song]”. Zqxes stay', said);
   },
 };
 

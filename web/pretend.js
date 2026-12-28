@@ -36,6 +36,8 @@ export class Servers {
     ];
     this.trouble = null; // 'offline', or { status, message }, for every call to Spotify
     this.asked = []; // what the household server was sent
+    this.logged = []; // the records of its own the page sent there
+    this.logDown = false; // the household server can't keep any
     this.tickets = [];
     this.unknown = []; // requests there's no reply for
   }
@@ -119,6 +121,11 @@ export class Servers {
   }
 
   feedback(sent) {
+    if (sent.log) {
+      if (this.logDown) return reply({ ok: false }, 503);
+      this.logged.push(sent.log);
+      return reply({ ok: true });
+    }
     this.asked.push(sent);
     if (sent.ideas) {
       return reply({
