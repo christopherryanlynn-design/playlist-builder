@@ -18,8 +18,8 @@ window.standIn = { songs, playlists };
 
 const OLD = '/old/';
 const NEW = '/new/';
-// Not setup: the sign-in, the page's log, which feedback was seen, and whether its window is pinned.
-const NOT_SETUP = ['pb.token', 'pb.log', 'pb.seen', 'pb.pin', 'pb.threads'];
+// Not setup: the sign-in, the page's log and what's waiting to be sent of it, which feedback was seen, and whether its window is pinned.
+const NOT_SETUP = ['pb.token', 'pb.log', 'pb.steps', 'pb.taken', 'pb.unsent', 'pb.seen', 'pb.pin', 'pb.threads'];
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const doc = () => frame.contentDocument;
 const $ = (id) => doc().getElementById(id) ?? fail(`#${id} isn't on the page`);

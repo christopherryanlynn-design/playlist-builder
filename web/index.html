@@ -143,7 +143,7 @@
       <ul id="rules-now"></ul>
       <div id="rules-learned" hidden>
         <h3>What suited each section before</h3>
-        <p class="hint">Songs the AI model suggested that you saved or swapped out. It’s told these so its next ones fit better. Kept in this browser only.</p>
+        <p class="hint">Songs the AI model suggested that you saved or swapped out. It’s told these so its next ones fit better.</p>
         <ul id="rules-suited"></ul>
         <button id="learned-forget" class="quiet">Forget these</button>
       </div>
@@ -210,7 +210,7 @@
 
     <div id="went" class="panel" hidden>
       <h3 id="went-title" tabindex="-1">How did class go?</h3>
-      <p class="hint">After you’ve taught a class saved from here, say how each section went. What you say shows beside that section next time, and the AI model’s suggestions follow it. Kept in this browser.</p>
+      <p class="hint">After you’ve taught a class saved from here, say how each section went. What you say shows beside that section next time, and the AI model’s suggestions follow it.</p>
       <select id="went-list" aria-label="Class you taught"></select>
       <form id="went-form" hidden>
         <div id="went-sections"></div>
@@ -265,6 +265,11 @@
         <input id="carry-file" type="file" accept=".json,application/json" aria-label="Setup file" hidden>
       </div>
       <p id="carry-status" role="status"></p>
+    </details>
+
+    <details id="logs">
+      <summary>What this page logs</summary>
+      <p class="hint">To help make Playlist Builder better, each build, swap, save, problem and answer about how class went is logged on our household server, with your name. A log has your setup, what you typed, the AI model’s suggestions you kept or swapped out, how long each section is, and the buttons you pressed. It leaves out every song, artist and playlist name read from Spotify. Claude, an AI model, reads the logs. Made-up songs aren’t logged.</p>
     </details>
   </main>
 

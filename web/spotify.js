@@ -1,4 +1,5 @@
 // Spotify sign-in (Authorization Code with PKCE, so no client secret) and playlist calls.
+import { fromSpotify } from './names.js';
 
 const CLIENT_ID = '0b59b25f814140e2a85398fc26cdda83';
 const SCOPES = 'playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public';
@@ -23,6 +24,8 @@ const randomString = () => base64url(crypto.getRandomValues(new Uint8Array(48)))
 
 const readToken = () => JSON.parse(localStorage.getItem(KEY) ?? 'null');
 export const isSignedIn = () => Boolean(readToken());
+/** Whether there's a sign-in that works without asking Spotify to renew it. */
+export const isFresh = () => (readToken()?.expiresAt ?? 0) > Date.now() + 60_000;
 export const signOut = () => localStorage.removeItem(KEY);
 
 export async function signIn() {
@@ -129,6 +132,7 @@ async function allPages(path) {
 
 export async function myPlaylists() {
   const lists = await allPages('/me/playlists?limit=50');
+  fromSpotify('playlist', ...lists.filter(Boolean).map((p) => p.name));
   return lists.filter(Boolean).map((p) => ({ id: p.id, name: p.name, count: p.items?.total ?? null, bySpotify: p.owner?.id === 'spotify' }));
 }
 
@@ -148,7 +152,14 @@ export function toTracks(entries) {
       explicit: t.explicit, // undefined if Spotify doesn't say
     });
   }
-  return [...byUri.values()];
+  const tracks = [...byUri.values()];
+  nameSongs(tracks);
+  return tracks;
+}
+/** Songs that came from Spotify, now or in a class kept from before. */
+export function nameSongs(tracks) {
+  fromSpotify('song', ...tracks.map((t) => t.name));
+  fromSpotify('artist', ...tracks.flatMap((t) => [t.artist, ...(t.artists ?? [])]));
 }
 
 /** Everything in a playlist, as Spotify lists it. */

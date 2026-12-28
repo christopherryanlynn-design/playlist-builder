@@ -8,7 +8,9 @@ import * as spotify from './spotify.js';
 import { samplePlaylists } from './sample.js';
 import { ask, refreshFeedback, setUpFeedback } from './feedback.js';
 import { artistsFrom, findNew, Used } from './fresh.js';
-import { note, recent, watchPage } from './log.js';
+import { newSteps, note, recent, watchPage } from './log.js';
+import { fromSpotify, withoutNames } from './names.js';
+import { addRecord, sendRecords } from './record.js';
 import { suggestSongs } from './songs.js';
 
 const MIN = 60_000;
@@ -175,6 +177,7 @@ function say(text, bad = false, find = null) {
   finding = find;
   checkProblem();
   if (text) note(`${bad ? 'Problem shown' : 'Message shown'}: ${text}`);
+  if (text && bad) logged('problem', { problem: withoutNames(text) });
 }
 
 function showMessage(text) {
@@ -1177,6 +1180,7 @@ async function useFix(old, track, last, undoing) {
   $('mix-undo').textContent = `Undo: bring back ${old.name}`;
   $('mix-undo').onclick = () => busy($('mix-undo'), 'Undoing…', () => useFix(track, old, last.uri === old.uri ? track : last, { time: was }));
   $('mix-status').scrollIntoView({ block: 'nearest' });
+  logged('swap');
 }
 
 const canWatch = Boolean(navigator.mediaDevices?.getDisplayMedia);
@@ -1477,6 +1481,7 @@ async function build(found = new Map(), { asked = '', picks = new Map(), allNew 
   $('result-said').textContent = said;
   $('result').hidden = false;
   showResult();
+  logged('build');
 }
 
 // ---- A class of new songs ----
@@ -1729,6 +1734,7 @@ function showSwap(before, text) {
   renderResult();
   $('result-said').textContent = `${text}${state.result.added.size ? ' New songs are marked New.' : ''}`;
   showResult();
+  logged('swap');
 }
 
 /** Lists songs that could replace one: first any that leave the rest of class alone, then ones that need other songs to change to keep the timing. */
@@ -2029,6 +2035,7 @@ async function save(asNew) {
   $('saved').replaceChildren(updating ? 'Updated. ' : 'Saved. ',
     link?.startsWith('https://open.spotify.com/') ? el('a', { href: link, target: '_blank', rel: 'noopener', textContent: `Open ${pending.playlist.name}` }) : pending.playlist.name,
     `. ${spotifySettings(fadeMs / 1000, mixed)}`);
+  logged('save');
 }
 
 /** Replaces what a playlist holds, unless it changed in Spotify since the page last saw it. */
@@ -2113,33 +2120,75 @@ function describePage() {
     lines.push(`Result: ${clock(result.totalMs)}, ${offBy(result.offMs)}, ${result.plan.flat().length} songs, ${state.locked.size} locked, ${state.removed.size} swapped out`);
   }
   if (result && state.newSongs) lines.push('Built from: new songs');
-  if (!$('message').hidden) lines.push(`Message showing: ${$('message-text').textContent}`);
+  if (!$('message').hidden) lines.push(`Message showing: ${withoutNames($('message-text').textContent)}`);
   lines.push(`Window: ${innerWidth}×${innerHeight}`, `Browser: ${navigator.userAgent}`);
   return lines.join('\n');
 }
 const DETAILS_MOST = 12_000; // characters; the server takes a little more
-/** The setup, the songs on show and the latest steps, by name. The server puts these on the ticket and never shows its AI model. */
+const byWhom = ({ song, artist }) => `${song} by ${artist}`;
+/** Which of the AI model's suggestions each song in a class was: uri -> { song, artist }, in the model's own words. */
+const ideasIn = (setup) => new Map(setup.flatMap((s) => [...s.picks]).flatMap(([uri, { idea }]) => (idea ? [[uri, idea]] : [])));
+
+/**
+ * The setup as she typed it, for the log. Claude reads this and describeDetails, so neither has a song, artist or playlist name
+ * read from Spotify: only what she typed, and the AI model's own suggestions.
+ */
+const setupNow = () => ({
+  sections: state.sections.map((s) => ({ name: labelOf(s), length: sectionTime(s),
+    from: !onPlaylist(s) ? 'ideas' : known(s.playlist) ? 'a playlist' : 'no playlist yet', ...(likeOf(s) && { like: likeOf(s) }), ...(vibeOf(s) && { vibe: vibeOf(s) }) })),
+  exit: !$('overflow').checked ? 'off' : known(state.exit.playlist) ? 'a playlist' : 'the last section',
+  extra: state.extra.on ? state.extra.songs : 0,
+  skipExplicit: $('clean').checked,
+  notRepeating: oldPlaylists().filter(isTicked).length, // playlists
+});
+/** The class on show, for the log. A song that wasn't a suggestion is only counted. */
+function classNow() {
+  const { result, locked, removed, swapped } = state;
+  const { plan, setup, ends, totalMs, offMs, ok } = result;
+  const ideas = ideasIn(setup);
+  const seconds = (ms) => Math.round(ms / 1000);
+  return {
+    seconds: seconds(totalMs), off: seconds(offMs), fits: Boolean(ok), newSongs: state.newSongs, ...(state.editing && { saved: true }),
+    sections: plan.map((tracks, i) => ({ name: setup[i].name, seconds: seconds(ends[i].lengthMs), songs: tracks.length, locked: tracks.filter((t) => locked.has(t.uri)).length,
+      ideas: tracks.map((t) => ideas.get(t.uri)).filter(Boolean) })),
+    swappedOut: removed.size,
+    swapped: [...swapped].filter(([uri]) => ideas.has(uri)).map(([uri, id]) => ({ section: setup.find((s) => s.id === id)?.name ?? '', ...ideas.get(uri) })),
+  };
+}
+/** Puts what just happened in the household server's log. The page never waits for it, and it never gets in the way. */
+function logged(what, more = {}) {
+  try {
+    if (state.sample || !spotify.isSignedIn()) return;
+    const built = !$('builder').hidden;
+    addRecord({ what, ...(built && { type: typeName(), minutes: classMinutes(), between: spotifyFade(), setup: setupNow(), ...(state.result && { class: classNow() }) }),
+      ...more, steps: newSteps(), browser: navigator.userAgent });
+    if (spotify.isFresh()) sendRecords(ask); // renewing a sign-in can fail, so that's left to something she pressed
+  } catch (err) {
+    note(`Not logged: ${err.message}`);
+  }
+}
+
+/** The setup, the class on show and the latest steps, for the ticket. Like the log, it has no names read from Spotify. */
 function describeDetails() {
-  const { sections, exit, extra, result, mix } = state;
-  const playlist = (id) => (known(id) ? listName(state.playlists.find((p) => p.id === id)) : '');
-  const song = (t) => `${t.name} · ${t.artist} · ${clock(t.durationMs)}`;
+  const { sections, extra, result, mix } = state;
+  const now = setupNow();
   const lines = ['SETUP', `${typeName()}, ${classMinutes()} min, ${spotifyFade()}`,
-    ...sections.map((s, i) => `${i + 1}. ${labelOf(s)}: ${sectionTime(s)}. ${sourceOf(s)}${vibeOf(s) ? `, vibe “${vibeOf(s)}”` : ''}`),
-    `Exit song: ${$('overflow').checked ? playlist(exit.playlist) || 'from the last section' : 'off'}`,
-    `Extra songs: ${extra.on ? `${extra.songs}, ${playlist(extra.playlist) || 'from the sections'}` : 'off'}`,
-    `Don’t repeat: ${oldPlaylists().filter(isTicked).map(listName).join(', ') || 'nothing ticked'}`];
+    ...sections.map((s, i) => `${i + 1}. ${labelOf(s)}: ${sectionTime(s)}. ${onPlaylist(s) ? `From ${now.sections[i].from}` : sourceOf(s)}${vibeOf(s) ? `, vibe “${vibeOf(s)}”` : ''}`),
+    `Exit song: ${now.exit === 'off' ? 'off' : `from ${now.exit}`}`,
+    `Extra songs: ${extra.on ? `${extra.songs}, from ${known(extra.playlist) ? 'a playlist' : 'the sections'}` : 'off'}`,
+    `Don’t repeat: ${now.notRepeating} playlists ticked`];
   if (result) {
-    const group = (name, tracks) => (tracks.length ? [name, ...tracks.map((t) => `  ${song(t)}${isLocked(t) ? ' · locked' : ''}`)] : []);
-    const pool = new Map(result.setup.flatMap((s) => s.pool).map((t) => [t.uri, t.name]));
-    const swapped = [...state.removed].map((uri) => pool.get(uri)).filter(Boolean);
+    const ideas = ideasIn(result.setup);
+    const { swapped } = classNow();
+    const song = (t, i) => `  ${i + 1}. ${ideas.has(t.uri) ? `suggested: ${byWhom(ideas.get(t.uri))}` : 'not a suggestion'}${isLocked(t) ? ' · locked' : ''}`;
     lines.push('', `CLASS: ${clock(result.totalMs)}, ${offBy(result.offMs)}`,
-      ...result.plan.flatMap((tracks, i) => group(result.setup[i].name, tracks)),
-      ...group('Exit song', result.overflow), ...group('Extra songs', result.extras.map((e) => e.track)));
-    if (swapped.length) lines.push(`Swapped out: ${swapped.join(', ')}`);
+      ...result.plan.flatMap((tracks, i) => [`${result.setup[i].name}: ${clock(result.ends[i].lengthMs)}`, ...tracks.map(song)]),
+      `Exit songs: ${result.overflow.length}. Extra songs: ${result.extras.length}. Swapped out: ${state.removed.size}`);
+    if (swapped.length) lines.push(`Suggestions swapped out: ${swapped.map(byWhom).join(', ')}`);
   }
   if (!$('mix').hidden && mix.tracks.length) {
     const { times } = mixTimes();
-    lines.push('', `MIXED PLAYLIST: ${playlist(mix.id)}`, ...mix.tracks.map((t) => `  ${song(t)} · ${times[t.uri] ? `plays ${clock(times[t.uri].ms)}` : 'no time yet'}`));
+    lines.push('', `MIXED PLAYLIST: ${showSongs(mix.tracks.length)}`, ...mix.tracks.map((t, i) => `  ${i + 1}. ${times[t.uri] ? `plays ${clock(times[t.uri].ms)}` : 'no time yet'}`));
   }
   const page = lines.join('\n').slice(0, DETAILS_MOST - 2000); // the steps always get some room
   return `${page}\n\nLATEST STEPS\n${recent(DETAILS_MOST - page.length - 20)}`;
@@ -2155,6 +2204,7 @@ async function openBuilder(sample) {
   stopWatching();
   state.mix = { id: '', tracks: [], saved: (!sample && readSaved('pb.mix')) || {} };
   state.radios = (!sample && readSaved('pb.radios')) || {};
+  fromSpotify('song', ...Object.values(state.radios));
   loadCut();
   renderFade();
   $('carry').hidden = $('went-open').hidden = sample;
@@ -2164,6 +2214,7 @@ async function openBuilder(sample) {
   openSetup();
   show('builder');
   if (sample) say('These are made-up songs, so nothing can be saved or played.');
+  else if (spotify.isFresh()) sendRecords(ask); // any the server couldn't take last time
 }
 
 const typeName = () => state.types.find((t) => t.id === state.type).name;
@@ -2178,6 +2229,7 @@ function openSetup() {
   state.result = null;
   state.editing = null;
   state.marks = (!sample && readSaved(keyFor('pb.marks'))) || {};
+  fromSpotify('playlist', ...Object.values(state.marks).map((m) => m.name));
   state.went = (!sample && readSaved(keyFor('pb.went'))) || {};
   state.undo = [];
   state.cuts = [];
@@ -2233,6 +2285,7 @@ function restoreDraft() {
   if (!saved) return false;
   try {
     const { name, from, ...work } = unpack(saved);
+    spotify.nameSongs(saved.songs);
     Object.assign(state, work);
     $('name').value = name;
     $('result-from').textContent = from;
@@ -2294,6 +2347,7 @@ function keepWent() {
   saveWent();
   renderSections();
   renderRules();
+  logged('went', { went: state.sections.filter((s) => said[s.id]).map((s) => ({ section: labelOf(s), said: said[s.id], ideas: ideas?.[s.id] ?? [] })) });
   $('went-status').textContent = 'Saved. Anything to change shows beside its section in your setup.';
 }
 
@@ -2498,7 +2552,7 @@ $('save').onsubmit = (e) => {
 $('save-new').onclick = () => { if ($('save').reportValidity()) busy($('save-new'), 'Saving…', () => save(true)).then(renderStale); };
 
 setUpFeedback(describePage, describeDetails);
-watchPage('#chat, #chat-open, #shot-big');
+watchPage('#chat, #chat-open, #shot-big', (problem) => logged('problem', { problem: withoutNames(problem) }));
 
 /** The settings every class type shares. */
 function loadSettings() {
