@@ -7,6 +7,7 @@ const WAIT_MS = 400; // after the last key
 const GAP_MS = 1_100; // MusicBrainz asks for no more than one search a second
 const GIVE_UP_MS = 8_000;
 const TRIES = 5;
+const SLOW_MS = 700; // a search longer than this says it's still going
 const MOST = 6;
 
 /** What to ask for: every word in the title or the artist, the last one perhaps half typed. A title counts for more, or a band called
@@ -61,7 +62,8 @@ async function search(query, signal) {
 let boxes = 0;
 /**
  * Lists matching songs under `input` while it's typed in. Choosing one calls `onpick("Song by Artist")`.
- * The box still takes anything: if the search fails, there's just no list. Returns the list, to put after the input.
+ * The box still takes anything, and a note says so if nothing matches or the search fails. Coming back to the box searches again.
+ * Returns the list and the note, to put after the input.
  */
 export function suggestSongs(input, onpick) {
   const list = document.createElement('ul');
@@ -74,6 +76,11 @@ export function suggestSongs(input, onpick) {
   input.ariaAutoComplete = 'list';
   input.ariaExpanded = 'false';
   input.setAttribute('aria-controls', list.id);
+  const note = document.createElement('p');
+  note.className = 'suggest-note';
+  note.role = 'status';
+  let typed = false; // since a song was last chosen
+  let searching = false;
   let at = -1;
   let timer;
   let asked = new AbortController();
@@ -86,19 +93,28 @@ export function suggestSongs(input, onpick) {
       list.children[i].scrollIntoView({ block: 'nearest' });
     }
   };
-  const close = () => {
-    clearTimeout(timer);
-    asked.abort();
+  /** Shows a note where the list goes, or nothing. */
+  const tell = (text) => {
+    note.textContent = text;
     list.hidden = true;
     input.ariaExpanded = 'false';
     mark(-1);
   };
+  const close = () => {
+    clearTimeout(timer);
+    asked.abort();
+    searching = false;
+    tell('');
+  };
   const pick = ({ song, artist }) => {
     input.value = `${song} by ${artist}`.slice(0, input.maxLength > 0 ? input.maxLength : undefined);
+    typed = false;
     close();
     onpick(input.value);
   };
   const show = (songs) => {
+    if (!songs.length) return tell('No matching songs. What you typed still works.');
+    note.textContent = '';
     list.replaceChildren(...songs.map((s, i) => {
       const li = document.createElement('li');
       li.id = `${list.id}-${i}`;
@@ -110,22 +126,43 @@ export function suggestSongs(input, onpick) {
       li.onclick = () => pick(s);
       return li;
     }));
-    list.hidden = !songs.length;
-    input.ariaExpanded = String(songs.length > 0);
+    list.hidden = false;
+    input.ariaExpanded = 'true';
     mark(-1);
   };
-  input.addEventListener('input', () => {
+  const look = (wait) => {
     clearTimeout(timer);
     asked.abort();
     asked = new AbortController();
     const { signal } = asked;
     const query = queryFor(input.value);
     if (!query) return close();
-    timer = setTimeout(() => search(query, signal).then((songs) => { if (!signal.aborted) show(songs); }, () => { if (!signal.aborted) close(); }), WAIT_MS);
-  });
+    searching = true;
+    const done = (then) => {
+      if (signal.aborted) return;
+      clearTimeout(timer);
+      searching = false;
+      then();
+    };
+    timer = setTimeout(() => {
+      // The last search's songs don't stay up under different words.
+      timer = setTimeout(() => tell('Searching…'), SLOW_MS);
+      search(query, signal).then((songs) => done(() => show(songs)),
+        () => done(() => tell('Song search isn’t answering. What you typed still works, or press the box to search again.')));
+    }, wait);
+  };
+  input.addEventListener('input', () => { typed = true; look(WAIT_MS); });
+  // Leaving the box ends its search, so coming back starts it again. A press in it does too, once a search has failed.
+  const again = () => { if (typed && list.hidden && !searching) look(0); };
+  input.addEventListener('focus', again);
+  input.addEventListener('click', again);
   // First, so Enter on a song chooses it and does nothing else.
   input.addEventListener('keydown', (e) => {
-    if (list.hidden || e.isComposing) return;
+    if (e.isComposing) return;
+    if (list.hidden) {
+      if (e.key === 'Enter' || e.key === 'Escape') close();
+      return;
+    }
     const last = list.children.length - 1;
     if (e.key === 'ArrowDown') mark(at === last ? 0 : at + 1);
     else if (e.key === 'ArrowUp') mark(at <= 0 ? last : at - 1);
@@ -139,5 +176,5 @@ export function suggestSongs(input, onpick) {
     e.stopImmediatePropagation();
   });
   input.addEventListener('blur', close);
-  return list;
+  return [list, note];
 }

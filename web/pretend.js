@@ -35,6 +35,8 @@ export class Servers {
       { id: 'old', name: 'Signature 3', uris: SECTIONS.map((_, s) => `spotify:track:${s}x0`) }, // named for the class type, so its songs aren't repeated
     ];
     this.trouble = null; // 'offline', or { status, message }, for every call to Spotify
+    this.searchDown = false; // whether the song search turns everything away
+    this.building = null; // a promise the AI model's song ideas wait for
     this.asked = []; // what the household server was sent
     this.tickets = [];
     this.unknown = []; // requests there's no reply for
@@ -60,6 +62,7 @@ export class Servers {
     const at = url.origin + url.pathname;
     const signedIn = this.access && headers.Authorization === `Bearer ${this.access}`;
     let answer;
+    if (at === FEEDBACK && this.building) await this.building;
     if (at === SIGN_IN) answer = this.signIn(body);
     else if (at === SONG_SEARCH) answer = this.songSearch(url.searchParams.get('query'));
     else if (at === FEEDBACK) answer = signedIn ? this.feedback(JSON.parse(body)) : reply({ ok: false }, 401);
@@ -111,6 +114,7 @@ export class Servers {
   }
 
   songSearch(query) {
+    if (this.searchDown) return reply({}, 500);
     if (!/holocene/i.test(query)) return reply({ recordings: [] });
     return reply({ recordings: [
       { title: 'Holocene', score: 100, releases: [{}, {}, {}], 'artist-credit': [{ name: 'Bon Iver' }] },

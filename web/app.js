@@ -221,6 +221,26 @@ async function busy(button, label, work) {
   }
 }
 
+/** Builds a class. However far the page is scrolled, the bar with Build in it stays at the bottom of the screen and says how it's going. */
+async function building(button, work) {
+  const [bar, space, main] = [$('bar'), $('bar-space'), $('build')];
+  const others = [main, $('fresh-open'), $('fresh-build'), $('stale-build')].filter((b) => b !== button && !b.disabled);
+  const before = main.textContent;
+  space.style.height = `${bar.offsetHeight}px`; // so nothing moves when the bar leaves its place, or goes back
+  space.hidden = false;
+  bar.classList.add('building');
+  for (const b of others) b.disabled = true;
+  if (button !== main) main.textContent = 'Building…';
+  try {
+    await busy(button, 'Building…', work);
+  } finally {
+    for (const b of others) b.disabled = false;
+    main.textContent = before;
+    bar.classList.remove('building');
+    space.hidden = true;
+  }
+}
+
 function show(view) {
   $('welcome').hidden = view !== 'welcome';
   $('builder').hidden = view !== 'builder';
@@ -375,11 +395,14 @@ function renderExit() {
 function renderExtra() {
   const { extra } = state;
   const songs = el('input', { type: 'number', min: 1, max: 20, step: 1, value: extra.songs || '', ariaLabel: 'Number of extra songs', oninput: (e) => { extra.songs = parseCount(e.target.value); remember(); } });
-  const select = el('select', { ariaLabel: 'Playlist for extra songs', onchange: (e) => { extra.playlist = e.target.value; remember(); } },
-    el('option', { value: '', textContent: 'A mix from your sections’ songs' }), ...playlistOptions());
+  const select = el('select', { ariaLabel: 'Playlist for extra songs', onchange: (e) => { extra.playlist = e.target.value; remember(); showFrom(); } },
+    el('option', { value: '', textContent: 'Your longest sections' }), ...playlistOptions());
   select.value = known(extra.playlist) ? extra.playlist : '';
   $('extra-on').checked = extra.on;
-  $('extra').replaceChildren(songs, 'songs from', select);
+  const from = el('p', { className: 'hint', textContent: 'Spare songs found for those sections but not used in class: one for the longest, then one for the next, and so on.' });
+  const showFrom = () => { from.hidden = Boolean(select.value); };
+  showFrom();
+  $('extra').replaceChildren(songs, 'songs from', select, from);
   $('extra').hidden = !extra.on;
 }
 
@@ -539,7 +562,7 @@ function renderSections() {
       savedRow.hidden = !state.open.has(section.id) || (!now && !savedVibe);
     };
     const vibeRow = el('div', { className: 'vibe' }, el('label', {}, el('span', { textContent: 'Vibe' }), vibe), savedRow);
-    const songRow = el('div', { className: 'like' }, el('label', {}, el('span', { textContent: 'Songs like' }), song), matches);
+    const songRow = el('div', { className: 'like' }, el('label', {}, el('span', { textContent: 'Songs like' }), song), ...matches);
     const select = el('select', { ariaLabel: `Playlist for ${label}`, onchange: pick },
       el('option', { value: '', textContent: 'Choose a playlist' }), ...playlistOptions());
     select.value = known(section.playlist) ? section.playlist : '';
@@ -2075,7 +2098,7 @@ function renderRules() {
     }),
     $('clean').checked && 'Songs Spotify marks explicit are skipped, except one you chose or locked yourself.',
     $('overflow').checked ? `Exit song: from ${known(exit.playlist) ? nameOf(exit.playlist) : 'the last section’s songs'}, long enough for ${OVERFLOW_MS / MIN} more minutes if it can be.` : 'No exit song.',
-    extra.on ? `Extra songs: ${extra.songs || 'no number set'}, from ${known(extra.playlist) ? nameOf(extra.playlist) : 'your sections’ songs'}.` : 'No extra songs.',
+    extra.on ? `Extra songs: ${extra.songs || 'no number set'}, from ${known(extra.playlist) ? nameOf(extra.playlist) : 'spare songs found for your longest sections'}.` : 'No extra songs.',
     past.classes.size && `${past.classes.size} past ${past.classes.size === 1 ? 'class has' : 'classes have'} been counted. They set the number of songs in each section, and any times you haven’t typed.`,
     !sample && `Build with new songs: ${state.fresh.style.trim() ? `style “${state.fresh.style.trim()}”` : 'no style'}, repeating nothing from ${notFrom}. It uses the sections and times above, not their songs or playlists.`,
   ]);
@@ -2470,14 +2493,14 @@ const cameBack = () => { if (state.radio && !document.hidden) findRadio(false).c
 document.addEventListener('visibilitychange', cameBack);
 window.addEventListener('focus', cameBack);
 const buildClass = () => (wantsIdeas() ? buildFresh(true) : build());
-$('build').onclick = () => busy($('build'), 'Building…', buildClass);
-$('stale-build').onclick = () => busy($('stale-build'), 'Building…', () => (state.result?.allNew ? buildFresh(false) : buildClass()));
+$('build').onclick = () => building($('build'), buildClass);
+$('stale-build').onclick = () => building($('stale-build'), () => (state.result?.allNew ? buildFresh(false) : buildClass()));
 $('rules').ontoggle = renderRules;
 $('learned-forget').onclick = () => { state.learned = {}; localStorage.removeItem(keyFor('pb.learned')); renderRules(); $('rules').querySelector('summary').focus(); };
 $('fresh-open').onclick = openFresh;
 $('fresh-close').onclick = () => { $('fresh').hidden = true; renderFresh(); $('fresh-open').focus(); };
 $('fresh-style').oninput = (e) => { state.fresh.style = e.target.value; saveFresh(); };
-$('fresh-form').onsubmit = (e) => { e.preventDefault(); busy(e.submitter ?? $('fresh-build'), 'Building…', () => buildFresh(false)); };
+$('fresh-form').onsubmit = (e) => { e.preventDefault(); building(e.submitter ?? $('fresh-build'), () => buildFresh(false)); };
 $('again').onclick = () => {
   say('');
   keepForUndo('shuffle', 'Undid the shuffle. The songs from before it are back.');

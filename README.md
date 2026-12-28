@@ -10,7 +10,7 @@ A section is set by number of songs, by time, or both, and either can be a range
 
 **Each section chooses where its songs come from**, and no section gets songs from another's choice.
 
-- **Song or vibe:** fill in either, both or neither. With neither, songs are picked to suit the section's name, so pressing Enter in the first box builds the whole class. To name a song, type it, and choose it from the list that appears if it's there. The list comes from [MusicBrainz](https://musicbrainz.org), an open song database, not Spotify, because the song goes to an AI model and Spotify's policy doesn't allow its content there. An AI model on the household server suggests songs that suit the section and the page looks them up on Spotify. It repeats nothing from the playlists you tick, and if there aren't enough songs, other ones by those playlists' artists fill in. These aren't the songs in Spotify's own Radio, which Spotify doesn't let apps read.
+- **Song or vibe:** fill in either, both or neither. With neither, songs are picked to suit the section's name, so pressing Enter in the first box builds the whole class. To name a song, type it, and choose it from the list that appears if it's there. If the search finds nothing or fails, a note says so and what you typed is still used; press the box to search again. The list comes from [MusicBrainz](https://musicbrainz.org), an open song database, not Spotify, because the song goes to an AI model and Spotify's policy doesn't allow its content there. An AI model on the household server suggests songs that suit the section and the page looks them up on Spotify. It repeats nothing from the playlists you tick, and if there aren't enough songs, other ones by those playlists' artists fill in. These aren't the songs in Spotify's own Radio, which Spotify doesn't let apps read.
 - **My playlist:** any of yours. The section uses only its songs. If the playlist is gone from Spotify, the page asks for another before it builds.
 
 **Vibe** is what a section should feel like, like "slowly builds in pace and energy". An AI model picks songs for it, and they play in the order it gave them. **Save this vibe** keeps it as that section's usual one for the class type, in that browser only: type something else for one class, and **Use saved vibe** brings the usual one back. A section on your own playlist has no vibe, because its songs can't be put into an AI model.
@@ -19,9 +19,11 @@ A section is set by number of songs, by time, or both, and either can be a range
 
 Each **class type** (Signature, Reset, Sculpt, or one you add) keeps its own length, sections, songs, playlists and past classes. A new type starts as a copy of Signature.
 
-**Extra songs** go after the exit song, in case a section needs one more. They come from the sections' songs or a playlist you choose, and never repeat a song from the class.
+**Extra songs** go after the exit song, in case a section needs one more. They come from a playlist you choose, or are spare songs found for your longest sections but not used in class, one for each in turn. They never repeat a song from the class.
 
 **Sections are numbered** in the setup, the timeline and the class, so colour is never the only way to tell them apart. Under the timeline, each is listed with its name and when it starts. The six section colours avoid red and green. The exit and extra songs are grey, because they aren’t part of a section.
+
+**While a class is being built**, the bar at the bottom of the screen says how it's going, wherever the page is scrolled.
 
 **If you change the setup after building**, the class says so and offers **Build again**, and the save button reads **Save the older class**. Changing the setup back clears it. **Swap** lists songs to use instead, a few at a time, with the ones that leave the rest of class alone first; each opens in Spotify, so you can hear it. **Pick for me** chooses one. Swap says whether other songs had to change to keep the timing, and marks the ones it brought in **New**.
 

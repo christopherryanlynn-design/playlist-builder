@@ -421,4 +421,56 @@ export const pageTests = {
       assert(!page.shows('#message'), 'the old message is still there');
     });
   },
+
+  async 'page: while a class is being built, the bar stays on screen wherever the page is scrolled'() {
+    await withPage(async (page, servers) => {
+      await page.press('#build');
+      const win = page.frame.contentWindow;
+      const bar = () => page.find('#bar').getBoundingClientRect();
+      let finish;
+      servers.building = new Promise((done) => { finish = done; });
+      page.find('#build').click();
+      await page.until(() => page.text('#fresh-status'), 'the bar doesn’t say how it’s going');
+      const height = page.frame.contentDocument.body.scrollHeight;
+      for (const to of [0, height / 2, height]) {
+        win.scrollTo(0, to);
+        const { top, bottom } = bar();
+        assert(top > 0 && Math.abs(bottom - page.frame.clientHeight) <= 1, `scrolled to ${to}, the bar is at ${top} to ${bottom}`);
+      }
+      assert(page.find('#fresh-open').disabled, 'a second build can be started');
+      finish();
+      await page.until(() => !page.find('#build').disabled, 'the build never finished');
+      checkClass(page, servers);
+      assert(!page.find('#fresh-open').disabled && page.text('#build') === 'Build playlist', 'the buttons aren’t back');
+      win.scrollTo(0, height);
+      assert(bar().bottom < 0, 'the bar is still over the class');
+    });
+  },
+
+  async 'page: song search starts again after an edit, a failure or leaving the box'() {
+    await withPage(async (page, servers) => {
+      const box = '[aria-label="Song for Breathwork"]';
+      const listed = () => page.shows('.suggest li');
+      page.type(box, 'just holocene');
+      await page.until(listed, 'no songs listed');
+      page.type(box, 'holocene');
+      await page.until(() => listed() && !page.text('.suggest-note'), 'no songs listed after an edit');
+
+      page.find(box).blur();
+      assert(!listed(), 'the list stayed after leaving the box');
+      page.find(box).focus();
+      await page.until(listed, 'no songs listed on coming back');
+
+      servers.searchDown = true;
+      page.type(box, 'holocene bon');
+      await page.until(() => page.text('.suggest-note').includes('isn’t answering'), 'nothing says the search failed');
+      assert(!listed(), 'the last search’s songs are still up');
+      servers.searchDown = false;
+      page.find(box).click();
+      await page.until(listed, 'pressing the box didn’t search again');
+
+      page.type(box, 'zzzz');
+      await page.until(() => page.text('.suggest-note').startsWith('No matching songs.'), 'nothing says there’s no match');
+    });
+  },
 };
